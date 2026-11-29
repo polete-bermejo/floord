@@ -14,7 +14,7 @@ It uses the operating system's standard directories whenever available:
 
 **Unknown files**: If a file has an unsupported or unrecognized extension, Floord automatically creates an Unknown folder inside the designated organization directory (if it doesn't already exist) and moves the file there.
 
-## File Cleaning
+## File Cleanup
 
 **Floord** can help keep your default folders clean by identifying files that haven't been accessed or modified for a specified period of time.
 
@@ -22,7 +22,40 @@ You can configure which directories Floord should scan, as well as specify paths
 
 Depending on your configuration, Floord can group outdated files for easier management or automatically delete them.
 
+## How do I use *floord*?
+
+**Floord** can be used in two ways: as a standalone command-line application or as a background daemon (or scheduled task)
+You can install this binary by the releases page or intalling it with ```cargo```:  
+```bash
+cargo install --git https://github.com/polete-bermejo/floord.git
+```
+
+> [!NOTE]
+> Run the following command to see all available options:
+> ```bash
+> floord --help
+> ```
+
+You can also fetch a config file in *TOML* format using the parameters specified in the help output.  
+Use the [config template](config_template.toml) as reference.
+
 # Installation
+
+> [!WARNING]
+> Organized files are stored in the user's default system folders!
+> This means that files are saved according to the locations configured by the operating system, not necessarily to hardcoded paths.
+> 
+> For example, on Linux, the default Documents folder might be /home/user/Documents. On Windows, it could be redirected to OneDrive/Documents or another custom location.
+> 
+> The same applies to other system folders, such as Pictures, Music, Videos, Desktop and Downloads.
+> 
+> Make sure to check your system's default folder locations before installing Floord.
+> 
+> On Windows, these locations are managed through the Windows Known Folders system (e.g. FOLDERID_Documents, FOLDERID_Pictures, FOLDERID_Music, etc.).
+
+> [!NOTE]
+> By default, *floord* does **not** delete any files.  
+> However, you can enable file deletion by manually editing the configuration file specified at the end of the installation script.
 
 ### Linux
 Execute:
@@ -56,7 +89,3 @@ To see the available commands and options, run:
 ```bash
 floord --help
 ```
-
-> [!NOTE]
-> A graphical interface for Floord is currently under development!
-> Check out floord-gui and feel free to contribute if you'd like to help with the project.
