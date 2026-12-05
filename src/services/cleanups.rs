@@ -182,3 +182,269 @@ fn check_modified_deletion(
 pub fn remove_empty_soon_deleted(folder_path: &Path) {
     let _ = remove_dir(folder_path.join(SOON_DELETED));
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{File, create_dir_all, read_dir, remove_file};
+    use std::path::Path;
+    use std::time::{Duration, SystemTime};
+
+    use super::{
+        check_accessed_deletion, check_modified_deletion, cleanup_entry, cleanup_phase,
+        deletion_entry, is_non_cleanup_folders, must_skip_by_time, remove_empty_soon_deleted,
+        soon_delete_not_exists,
+    };
+    use crate::services::reports::{Outcome, Report};
+    use crate::{SECURE, SOON_DELETED};
+    use tempfile::tempdir;
+
+    fn single_entry(directory: &Path) -> std::fs::DirEntry {
+        read_dir(directory).unwrap().next().unwrap().unwrap()
+    }
+
+    #[test]
+    fn recognizes_reserved_folders_by_name() {
+        assert!(is_non_cleanup_folders(Path::new("folder/SoonDeleted")).unwrap());
+        assert!(is_non_cleanup_folders(Path::new("folder/Secure")).unwrap());
+        assert!(!is_non_cleanup_folders(Path::new("folder/other")).unwrap());
+        assert!(!is_non_cleanup_folders(Path::new("folder/SoonDeleted.txt")).unwrap());
+    }
+
+    #[test]
+    fn reserved_folder_check_requires_a_file_name() {
+        assert!(is_non_cleanup_folders(Path::new("")).is_err());
+    }
+
+    #[test]
+    fn positive_duration_skips_recent_entries() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("recent");
+        File::create(&file).unwrap();
+
+        assert!(must_skip_by_time(&file, &Duration::from_secs(3600)).unwrap());
+    }
+
+    #[test]
+    fn zero_duration_never_skips_recent_entries() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("recent");
+        File::create(&file).unwrap();
+
+        assert!(!must_skip_by_time(&file, &Duration::ZERO).unwrap());
+    }
+
+    #[test]
+    fn missing_entry_makes_the_time_check_fail() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("missing");
+
+        assert!(must_skip_by_time(&missing, &Duration::ZERO).is_err());
+    }
+
+    #[test]
+    fn accessed_within_limit_is_skipped() {
+        let now = SystemTime::now();
+        let accessed = now - Duration::from_secs(5);
+
+        let outcome = check_accessed_deletion(accessed, now, &Duration::from_secs(10));
+
+        assert!(matches!(outcome, Some(Outcome::Skipped)));
+    }
+
+    #[test]
+    fn accessed_older_than_limit_is_not_skipped() {
+        let now = SystemTime::now();
+        let accessed = now - Duration::from_secs(20);
+
+        let outcome = check_accessed_deletion(accessed, now, &Duration::from_secs(10));
+
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn accessed_in_the_future_is_not_skipped() {
+        let now = SystemTime::now();
+        let accessed = now + Duration::from_secs(10);
+
+        let outcome = check_accessed_deletion(accessed, now, &Duration::from_secs(10));
+
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn modified_within_limit_is_skipped() {
+        let now = SystemTime::now();
+        let modified = now - Duration::from_secs(5);
+
+        let outcome = check_modified_deletion(modified, now, &Duration::from_secs(10));
+
+        assert!(matches!(outcome, Some(Outcome::Skipped)));
+    }
+
+    #[test]
+    fn modified_older_than_limit_is_not_skipped() {
+        let now = SystemTime::now();
+        let modified = now - Duration::from_secs(20);
+
+        let outcome = check_modified_deletion(modified, now, &Duration::from_secs(10));
+
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn modified_in_the_future_is_not_skipped() {
+        let now = SystemTime::now();
+        let modified = now + Duration::from_secs(10);
+
+        let outcome = check_modified_deletion(modified, now, &Duration::from_secs(10));
+
+        assert!(outcome.is_none());
+    }
+
+    #[test]
+    fn missing_soon_deleted_reports_a_skip() {
+        let dir = tempdir().unwrap();
+
+        let outcome = soon_delete_not_exists(dir.path());
+
+        assert!(matches!(outcome, Some(Outcome::Skipped)));
+    }
+
+    #[test]
+    fn existing_soon_deleted_does_not_report_a_skip() {
+        let dir = tempdir().unwrap();
+        create_dir_all(dir.path().join(SOON_DELETED)).unwrap();
+
+        assert!(soon_delete_not_exists(dir.path()).is_none());
+    }
+
+    #[test]
+    fn removes_soon_deleted_only_when_empty() {
+        let dir = tempdir().unwrap();
+        let soon_deleted = dir.path().join(SOON_DELETED);
+        create_dir_all(&soon_deleted).unwrap();
+
+        remove_empty_soon_deleted(dir.path());
+
+        assert!(!soon_deleted.exists());
+    }
+
+    #[test]
+    fn keeps_soon_deleted_when_it_has_entries() {
+        let dir = tempdir().unwrap();
+        let soon_deleted = dir.path().join(SOON_DELETED);
+        create_dir_all(soon_deleted.join("keep")).unwrap();
+
+        remove_empty_soon_deleted(dir.path());
+
+        assert!(soon_deleted.exists());
+    }
+
+    #[test]
+    fn cleanup_entry_moves_the_entry_into_soon_deleted() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("old.txt");
+        File::create(&file).unwrap();
+
+        let outcome = cleanup_entry(dir.path(), &file, &Duration::ZERO, false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Cleaned));
+        assert!(!file.exists());
+        assert!(dir.path().join(SOON_DELETED).join("old.txt").exists());
+    }
+
+    #[test]
+    fn cleanup_entry_skips_recent_entries() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("recent.txt");
+        File::create(&file).unwrap();
+
+        let outcome = cleanup_entry(dir.path(), &file, &Duration::from_secs(3600), false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Skipped));
+        assert!(file.exists());
+        assert!(!dir.path().join(SOON_DELETED).exists());
+    }
+
+    #[test]
+    fn cleanup_entry_numbers_name_collisions() {
+        let dir = tempdir().unwrap();
+        let soon_deleted = dir.path().join(SOON_DELETED);
+        create_dir_all(&soon_deleted).unwrap();
+        File::create(soon_deleted.join("old.txt")).unwrap();
+        let file = dir.path().join("old.txt");
+        File::create(&file).unwrap();
+
+        let outcome = cleanup_entry(dir.path(), &file, &Duration::ZERO, false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Cleaned));
+        assert!(soon_deleted.join("old (1).txt").exists());
+    }
+
+    #[test]
+    fn cleanup_phase_cleans_entries_and_skips_reserved_folders() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        create_dir_all(root.join(SECURE)).unwrap();
+        File::create(root.join("old.txt")).unwrap();
+        let mut report = Report::default();
+
+        cleanup_phase(root, &Duration::ZERO, false, &mut report).unwrap();
+
+        assert_eq!(report.cleaned, 1);
+        assert_eq!(report.skipped, 1);
+        assert!(root.join(SOON_DELETED).join("old.txt").exists());
+        assert!(root.join(SECURE).exists());
+    }
+
+    #[test]
+    fn deletion_entry_removes_files_past_the_limit() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("old");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = deletion_entry(&entry, &Duration::ZERO).unwrap();
+
+        assert!(matches!(outcome, Outcome::Deleted));
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn deletion_entry_skips_files_within_the_limit() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("recent");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = deletion_entry(&entry, &Duration::from_secs(3600)).unwrap();
+
+        assert!(matches!(outcome, Outcome::Skipped));
+        assert!(file.exists());
+    }
+
+    #[test]
+    fn deletion_entry_removes_directory_trees() {
+        let dir = tempdir().unwrap();
+        let nested = dir.path().join("nested");
+        create_dir_all(nested.join("inner")).unwrap();
+        File::create(nested.join("inner").join("file")).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = deletion_entry(&entry, &Duration::ZERO).unwrap();
+
+        assert!(matches!(outcome, Outcome::Deleted));
+        assert!(!nested.exists());
+    }
+
+    #[test]
+    fn deletion_entry_fails_when_metadata_is_unavailable() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("gone");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+        remove_file(&file).unwrap();
+
+        assert!(deletion_entry(&entry, &Duration::ZERO).is_err());
+    }
+}

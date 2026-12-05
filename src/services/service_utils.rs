@@ -84,3 +84,104 @@ pub fn rename_and_notify(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::File;
+
+    use super::rename_destination;
+    use tempfile::tempdir;
+
+    #[test]
+    fn returns_same_path_when_destination_is_free() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("free.txt");
+
+        assert_eq!(rename_destination(path.clone()), path);
+    }
+
+    #[test]
+    fn renames_file_with_extension_using_numbered_suffix() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        File::create(&path).unwrap();
+
+        assert_eq!(rename_destination(path), dir.path().join("file (1).txt"));
+    }
+
+    #[test]
+    fn renames_file_without_extension_using_numbered_suffix() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("file");
+        File::create(&path).unwrap();
+
+        assert_eq!(rename_destination(path), dir.path().join("file(1)"));
+    }
+
+    #[test]
+    fn skips_destination_numbers_already_taken() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("file.txt");
+        File::create(&path).unwrap();
+        File::create(dir.path().join("file (1).txt")).unwrap();
+
+        assert_eq!(rename_destination(path), dir.path().join("file (2).txt"));
+    }
+
+    #[test]
+    fn continues_from_number_embedded_in_file_name() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("file(4).txt");
+        File::create(&path).unwrap();
+
+        assert_eq!(rename_destination(path), dir.path().join("file (5).txt"));
+    }
+
+    #[test]
+    fn non_numeric_parenthesis_suffix_is_not_treated_as_counter() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("file(abc).txt");
+        File::create(&path).unwrap();
+
+        assert_eq!(
+            rename_destination(path),
+            dir.path().join("file(abc) (1).txt")
+        );
+    }
+
+    #[test]
+    fn empty_parentheses_fall_back_to_the_full_name() {
+        for name in ["(1).txt", "file().txt"] {
+            let dir = tempdir().unwrap();
+            let path = dir.path().join(name);
+            File::create(&path).unwrap();
+
+            let stem = path.file_stem().unwrap().to_string_lossy().to_string();
+            assert_eq!(
+                rename_destination(path),
+                dir.path().join(format!("{stem} (1).txt"))
+            );
+        }
+    }
+
+    #[test]
+    fn keeps_only_the_last_extension_when_renaming() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("archive.tar.gz");
+        File::create(&path).unwrap();
+
+        assert_eq!(
+            rename_destination(path),
+            dir.path().join("archive.tar (1).gz")
+        );
+    }
+
+    #[test]
+    fn hidden_file_uses_the_whole_name_as_stem() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join(".hidden");
+        File::create(&path).unwrap();
+
+        assert_eq!(rename_destination(path), dir.path().join(".hidden(1)"));
+    }
+}

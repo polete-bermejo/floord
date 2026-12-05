@@ -62,3 +62,93 @@ fn manage_entry(
     save(dir_entry, inbox_dir, notify)?;
     Ok(Outcome::Saved)
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{File, create_dir_all, read_dir, remove_file};
+    use std::path::Path;
+    use std::time::Duration;
+
+    use super::{manage_entry, remove_empty_unknown};
+    use crate::UNKNOWN;
+    use crate::services::reports::Outcome;
+    use tempfile::tempdir;
+
+    fn single_entry(directory: &Path) -> std::fs::DirEntry {
+        read_dir(directory).unwrap().next().unwrap().unwrap()
+    }
+
+    #[test]
+    fn removes_the_unknown_folder_only_when_empty() {
+        let dir = tempdir().unwrap();
+        let unknown = dir.path().join(UNKNOWN);
+        create_dir_all(&unknown).unwrap();
+
+        remove_empty_unknown(dir.path());
+
+        assert!(!unknown.exists());
+    }
+
+    #[test]
+    fn keeps_the_unknown_folder_when_it_has_entries() {
+        let dir = tempdir().unwrap();
+        let unknown = dir.path().join(UNKNOWN);
+        create_dir_all(unknown.join("keep")).unwrap();
+
+        remove_empty_unknown(dir.path());
+
+        assert!(unknown.exists());
+    }
+
+    #[test]
+    fn skips_recent_entries() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("recent.unknownext");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = manage_entry(&entry, dir.path(), &Duration::from_secs(3600), false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Skipped));
+        assert!(file.exists());
+        assert!(!dir.path().join(UNKNOWN).exists());
+    }
+
+    #[test]
+    fn skips_the_unknown_folder_itself() {
+        let dir = tempdir().unwrap();
+        let unknown = dir.path().join(UNKNOWN);
+        create_dir_all(&unknown).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = manage_entry(&entry, dir.path(), &Duration::ZERO, false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Skipped));
+        assert!(unknown.exists());
+    }
+
+    #[test]
+    fn saves_unknown_entries_into_the_unknown_folder() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("sample.unknownext");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        let outcome = manage_entry(&entry, dir.path(), &Duration::ZERO, false).unwrap();
+
+        assert!(matches!(outcome, Outcome::Saved));
+        assert!(!file.exists());
+        assert!(dir.path().join(UNKNOWN).join("sample.unknownext").exists());
+    }
+
+    #[test]
+    fn fails_when_metadata_is_unavailable() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("gone");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+        remove_file(&file).unwrap();
+
+        assert!(manage_entry(&entry, dir.path(), &Duration::ZERO, false).is_err());
+    }
+}

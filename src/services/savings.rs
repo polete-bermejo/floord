@@ -184,3 +184,96 @@ fn get_destination_folder(file_path: &Path) -> Option<PathBuf> {
     }
     None
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{File, create_dir, create_dir_all, read_dir, remove_file};
+    use std::path::Path;
+
+    use super::{get_destination_folder, save};
+    use crate::UNKNOWN;
+    use tempfile::tempdir;
+
+    fn single_entry(directory: &Path) -> std::fs::DirEntry {
+        read_dir(directory).unwrap().next().unwrap().unwrap()
+    }
+
+    #[test]
+    fn files_without_extension_have_no_destination_folder() {
+        assert!(get_destination_folder(Path::new("README")).is_none());
+        assert!(get_destination_folder(Path::new(".hidden")).is_none());
+    }
+
+    #[test]
+    fn unknown_extensions_have_no_destination_folder() {
+        assert!(get_destination_folder(Path::new("file.unknownext")).is_none());
+        assert!(get_destination_folder(Path::new("file.UNKNOWNEXT")).is_none());
+    }
+
+    #[test]
+    fn save_moves_unknown_extension_into_unknown_folder() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("sample.unknownext");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        save(&entry, dir.path(), false).unwrap();
+
+        assert!(!file.exists());
+        assert!(dir.path().join(UNKNOWN).join("sample.unknownext").exists());
+    }
+
+    #[test]
+    fn save_moves_extensionless_files_into_unknown_folder() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("README");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        save(&entry, dir.path(), false).unwrap();
+
+        assert!(!file.exists());
+        assert!(dir.path().join(UNKNOWN).join("README").exists());
+    }
+
+    #[test]
+    fn save_moves_directories_into_unknown_folder() {
+        let dir = tempdir().unwrap();
+        let folder = dir.path().join("folder.unknownext");
+        create_dir(&folder).unwrap();
+        let entry = single_entry(dir.path());
+
+        save(&entry, dir.path(), false).unwrap();
+
+        assert!(!folder.exists());
+        assert!(dir.path().join(UNKNOWN).join("folder.unknownext").exists());
+    }
+
+    #[test]
+    fn save_renames_collisions_before_moving() {
+        let dir = tempdir().unwrap();
+        let unknown = dir.path().join(UNKNOWN);
+        create_dir_all(&unknown).unwrap();
+        File::create(unknown.join("sample.unknownext")).unwrap();
+        let file = dir.path().join("sample.unknownext");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+
+        save(&entry, dir.path(), false).unwrap();
+
+        assert!(!file.exists());
+        assert!(unknown.join("sample.unknownext").exists());
+        assert!(unknown.join("sample (1).unknownext").exists());
+    }
+
+    #[test]
+    fn save_fails_when_the_source_disappears() {
+        let dir = tempdir().unwrap();
+        let file = dir.path().join("gone");
+        File::create(&file).unwrap();
+        let entry = single_entry(dir.path());
+        remove_file(&file).unwrap();
+
+        assert!(save(&entry, dir.path(), false).is_err());
+    }
+}

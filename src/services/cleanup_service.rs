@@ -25,3 +25,126 @@ pub fn service(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use std::fs::{create_dir_all, write};
+    use std::time::Duration;
+
+    use super::service;
+    use crate::SOON_DELETED;
+    use crate::services::reports::Report;
+    use tempfile::tempdir;
+
+    #[test]
+    fn empty_path_list_keeps_the_report_untouched() {
+        let mut report = Report {
+            saved: 2,
+            ..Report::default()
+        };
+
+        service(
+            &vec![],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            true,
+            false,
+            &mut report,
+        )
+        .unwrap();
+
+        assert_eq!(report.saved, 2);
+        assert_eq!(report.cleaned, 0);
+        assert_eq!(report.skipped, 0);
+    }
+
+    #[test]
+    fn processes_every_given_folder() {
+        let dir = tempdir().unwrap();
+        let first = dir.path().join("first");
+        let second = dir.path().join("second");
+        create_dir_all(first.join("old")).unwrap();
+        create_dir_all(second.join("old")).unwrap();
+        let mut report = Report::default();
+
+        service(
+            &vec![first.as_path(), second.as_path()],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+        )
+        .unwrap();
+
+        assert_eq!(report.cleaned, 2);
+        assert!(first.join(SOON_DELETED).join("old").exists());
+        assert!(second.join(SOON_DELETED).join("old").exists());
+    }
+
+    #[test]
+    fn propagates_errors_from_unreadable_folders() {
+        let dir = tempdir().unwrap();
+        let missing = dir.path().join("missing");
+        let mut report = Report::default();
+
+        let result = service(
+            &vec![missing.as_path()],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+        );
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn deletion_disabled_keeps_soon_deleted_entries() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let soon_deleted = root.join(SOON_DELETED);
+        create_dir_all(&soon_deleted).unwrap();
+        write(soon_deleted.join("old"), "data").unwrap();
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.deleted, 0);
+        assert!(soon_deleted.join("old").exists());
+    }
+
+    #[test]
+    fn deletion_enabled_removes_soon_deleted_entries() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        let soon_deleted = root.join(SOON_DELETED);
+        create_dir_all(&soon_deleted).unwrap();
+        write(soon_deleted.join("old"), "data").unwrap();
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            true,
+            false,
+            &mut report,
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.deleted, 1);
+        assert!(!soon_deleted.exists());
+    }
+}

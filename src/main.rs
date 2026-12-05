@@ -290,3 +290,208 @@ fn main() {
     organizer.join().expect("organized crashed");
     cleanup.join().expect("cleanup crashed");
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    use clap::Parser;
+
+    use super::{Args, C_LOOP_INTERVAL, O_LOOP_INTERVAL};
+
+    fn parse(arguments: &[&str]) -> Result<Args, clap::Error> {
+        let mut argv = vec!["floord"];
+        argv.extend_from_slice(arguments);
+        Args::try_parse_from(argv)
+    }
+
+    #[test]
+    fn loop_intervals_match_the_documented_values() {
+        assert_eq!(O_LOOP_INTERVAL, Duration::from_secs(5));
+        assert_eq!(C_LOOP_INTERVAL, Duration::from_mins(5));
+    }
+
+    #[test]
+    fn organizer_defaults() {
+        let args = parse(&["--organizer"]).unwrap();
+
+        assert!(args.organizer);
+        assert!(!args.cleanup);
+        assert_eq!(args.delay, 300);
+        assert!(args.inbox.is_none());
+        assert!(args.paths.is_empty());
+        assert_eq!(args.span, 30);
+        assert_eq!(args.grace, 7);
+        assert!(!args.allow_deletion);
+        assert!(!args.daemon);
+        assert!(!args.notify);
+        assert!(args.config.is_none());
+    }
+
+    #[test]
+    fn cleanup_defaults() {
+        let args = parse(&["--cleanup"]).unwrap();
+
+        assert!(args.cleanup);
+        assert!(!args.organizer);
+        assert!(args.paths.is_empty());
+        assert_eq!(args.span, 30);
+        assert_eq!(args.grace, 7);
+        assert!(!args.allow_deletion);
+    }
+
+    #[test]
+    fn config_solo_is_valid() {
+        let args = parse(&["--config", "file.toml"]).unwrap();
+
+        assert_eq!(args.config, Some(PathBuf::from("file.toml")));
+        assert!(!args.organizer);
+        assert!(!args.cleanup);
+    }
+
+    #[test]
+    fn services_can_be_combined() {
+        let args = parse(&["--organizer", "--cleanup"]).unwrap();
+
+        assert!(args.organizer);
+        assert!(args.cleanup);
+    }
+
+    #[test]
+    fn no_service_is_rejected() {
+        assert!(parse(&[]).is_err());
+    }
+
+    #[test]
+    fn each_service_flag_requires_its_service() {
+        let invalid = [
+            &["--inbox", "dir"][..],
+            &["--delay", "1"][..],
+            &["--paths", "dir"][..],
+            &["--span", "1"][..],
+            &["--grace", "1"][..],
+            &["--allow-deletion"][..],
+        ];
+
+        for arguments in invalid {
+            assert!(
+                parse(arguments).is_err(),
+                "expected failure for arguments: {arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn config_conflicts_with_every_other_flag() {
+        let invalid = [
+            &["--config", "file.toml", "--daemon"][..],
+            &["--config", "file.toml", "--notify"][..],
+            &["--config", "file.toml", "--organizer"][..],
+            &["--config", "file.toml", "--inbox", "dir"][..],
+            &["--config", "file.toml", "--delay", "1"][..],
+            &["--config", "file.toml", "--cleanup"][..],
+            &["--config", "file.toml", "--paths", "dir"][..],
+            &["--config", "file.toml", "--span", "1"][..],
+            &["--config", "file.toml", "--grace", "1"][..],
+            &["--config", "file.toml", "--allow-deletion"][..],
+        ];
+
+        for arguments in invalid {
+            assert!(
+                parse(arguments).is_err(),
+                "expected failure for arguments: {arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn accepts_daemon_and_notify_flags() {
+        let args = parse(&["--cleanup", "--daemon", "--notify"]).unwrap();
+
+        assert!(args.daemon);
+        assert!(args.notify);
+    }
+
+    #[test]
+    fn accepts_zero_values() {
+        let args = parse(&[
+            "--cleanup",
+            "--span",
+            "0",
+            "--grace",
+            "0",
+            "--allow-deletion",
+        ])
+        .unwrap();
+
+        assert_eq!(args.span, 0);
+        assert_eq!(args.grace, 0);
+        assert!(args.allow_deletion);
+    }
+
+    #[test]
+    fn rejects_invalid_numeric_values() {
+        assert!(parse(&["--organizer", "--delay", "nope"]).is_err());
+        assert!(parse(&["--organizer", "--delay", "-1"]).is_err());
+        assert!(parse(&["--cleanup", "--span", "nope"]).is_err());
+        assert!(parse(&["--cleanup", "--grace", "nope"]).is_err());
+    }
+
+    #[test]
+    fn collects_multiple_cleanup_paths() {
+        let args = parse(&[
+            "--cleanup",
+            "--paths",
+            "one",
+            "--paths",
+            "two",
+            "--paths",
+            "three",
+        ])
+        .unwrap();
+
+        assert_eq!(
+            args.paths,
+            vec![
+                PathBuf::from("one"),
+                PathBuf::from("two"),
+                PathBuf::from("three")
+            ]
+        );
+    }
+
+    #[test]
+    fn default_arguments_enable_both_services_and_notifications() {
+        let args = Args::default();
+
+        assert!(args.organizer);
+        assert!(args.cleanup);
+        assert!(args.daemon);
+        assert!(args.notify);
+        assert!(!args.allow_deletion);
+        assert_eq!(args.delay, 300);
+        assert_eq!(args.span, 30);
+        assert_eq!(args.grace, 5);
+        assert!(args.inbox.is_none());
+        assert!(args.paths.is_empty());
+        assert!(args.config.is_none());
+    }
+
+    #[test]
+    fn config_template_deserializes_into_arguments() {
+        let args: Args = toml::from_str(include_str!("../config_template.toml")).unwrap();
+
+        assert!(args.daemon);
+        assert!(args.notify);
+        assert!(args.organizer);
+        assert!(args.cleanup);
+        assert!(!args.allow_deletion);
+        assert_eq!(args.delay, 300);
+        assert_eq!(args.span, 30);
+        assert_eq!(args.grace, 7);
+        assert!(args.inbox.is_none());
+        assert!(args.paths.is_empty());
+        assert!(args.config.is_none());
+    }
+}
