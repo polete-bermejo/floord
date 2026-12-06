@@ -1,8 +1,9 @@
-use criterion::{Criterion, criterion_group, criterion_main};
+use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
+use floord::UNKNOWN;
 use floord::services::{cleanup_service, saving_service};
 use std::fs::{create_dir, create_dir_all, remove_dir_all};
 use std::time::Duration;
-use tempfile::tempdir_in;
+use tempfile::{TempDir, tempdir_in};
 
 fn floord_empty_benchmark(c: &mut Criterion) {
     let tmp = tempdir_in(".").unwrap();
@@ -35,28 +36,29 @@ fn floord_10k_benchmark(c: &mut Criterion) {
 }
 
 fn floord_500_move_dirs_benchmark(c: &mut Criterion) {
-    let tmp = tempdir_in(".").unwrap();
-    let tmp = tmp.path();
-    let secs = Duration::ZERO;
     let max = 500;
+    let setup = || {
+        let tmp = tempdir_in(".").unwrap();
+        for i in 0..max {
+            create_dir(tmp.path().join(i.to_string())).unwrap();
+        }
+        tmp
+    };
+    let move_dirs = |tmp: &mut TempDir| saving_service(tmp.path(), &Duration::ZERO, false).unwrap();
+
+    // Check consecutive runs outside the timing loop.
+    for _ in 0..2 {
+        let mut tmp = setup();
+        let report = move_dirs(&mut tmp);
+        assert_eq!(report.saved, max);
+        assert!(report.failed.is_empty());
+        assert_eq!(tmp.path().join(UNKNOWN).read_dir().unwrap().count(), max);
+    }
 
     c.bench_function("500 moving dirs", |b| {
-        b.iter_batched(
-            || {
-                for i in 0..max {
-                    create_dir(tmp.join(i.to_string())).unwrap();
-                }
-
-                tmp.to_path_buf()
-            },
-            |path| {
-                saving_service(&path, &secs, false).unwrap();
-            },
-            criterion::BatchSize::LargeInput,
-        )
+        // Keep one directory tree alive at a time and drop it after timing.
+        b.iter_batched_ref(setup, move_dirs, BatchSize::PerIteration)
     });
-
-    remove_dir_all(tmp).unwrap();
 }
 
 fn cleanup_empty_dir(c: &mut Criterion) {
@@ -73,16 +75,21 @@ fn cleanup_empty_dir(c: &mut Criterion) {
 fn cleanup_10k_dir_not_moving(c: &mut Criterion) {
     let tmp = tempdir_in(".").unwrap();
     let path = tmp.path();
-    let duration = Duration::ZERO;
     let size = 10_000;
     for i in 0..size {
         create_dir_all(path.join(format!("asdf{i}"))).unwrap();
     }
-    c.bench_function("cleanup 10k dir not moving", |b| {
-        b.iter(|| {
-            cleanup_service(&vec![path], &duration, &duration, false, false).unwrap();
-        })
-    });
+
+    let paths = vec![path];
+    let cleanup =
+        || cleanup_service(&paths, &Duration::MAX, &Duration::ZERO, false, false).unwrap();
+    for _ in 0..2 {
+        let report = cleanup();
+        assert_eq!(report.cleaned, 0);
+        assert_eq!(report.skipped, size);
+    }
+
+    c.bench_function("cleanup 10k dir not moving", |b| b.iter(cleanup));
 }
 
 criterion_group!(
