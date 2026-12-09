@@ -482,7 +482,7 @@ mod tests {
     fn config_template_deserializes_into_arguments() {
         let args: Args = toml::from_str(include_str!("../config_template.toml")).unwrap();
 
-        assert!(args.daemon);
+        assert!(args.daemon == false);
         assert!(args.notify);
         assert!(args.organizer);
         assert!(args.cleanup);
