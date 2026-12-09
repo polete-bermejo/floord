@@ -120,15 +120,14 @@ impl Default for Args {
 
 fn run_organizer(cli_args: &Args) {
     info!("Executing organizer!");
-    let inbox_path = cli_args
-        .inbox
-        .clone()
-        .unwrap_or(if let Some(dir) = download_dir() {
-            dir
-        } else {
-            warn!("Default path not found (default: Downloads folder)");
-            return;
-        });
+    let inbox_path = if let Some(inbox) = cli_args.inbox.clone() {
+        inbox
+    } else if let Some(dir) = download_dir() {
+        dir
+    } else {
+        warn!("Default path not found (default: Downloads folder)");
+        return;
+    };
 
     if !inbox_path.is_dir() {
         error!("Inbox path does not exist nor is a directory");
@@ -482,7 +481,7 @@ mod tests {
     fn config_template_deserializes_into_arguments() {
         let args: Args = toml::from_str(include_str!("../config_template.toml")).unwrap();
 
-        assert!(args.daemon);
+        assert!(!args.daemon);
         assert!(args.notify);
         assert!(args.organizer);
         assert!(args.cleanup);

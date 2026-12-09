@@ -257,7 +257,11 @@ mod tests {
         File::create(unknown.join("sample.unknownext")).unwrap();
         let file = dir.path().join("sample.unknownext");
         File::create(&file).unwrap();
-        let entry = single_entry(dir.path());
+        let entry = read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap())
+            .find(|e| e.file_name() == "sample.unknownext")
+            .unwrap();
 
         save(&entry, dir.path(), false).unwrap();
 
