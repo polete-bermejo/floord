@@ -3,6 +3,7 @@ use log::{error, warn};
 use serde::Deserialize;
 use std::path::PathBuf;
 mod app;
+mod config;
 
 #[derive(Parser, Deserialize)]
 #[command(version, about, long_about = None, group(
