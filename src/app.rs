@@ -9,33 +9,38 @@ use dirs::{audio_dir, document_dir, download_dir, picture_dir, video_dir};
 use floord::services::{cleanup_service, saving_service};
 use log::{error, info, warn};
 
-use crate::Args;
+use crate::{
+    Cli,
+    config::{Cleanup, Configuration, Organizer},
+};
 
 const O_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 const C_LOOP_INTERVAL: Duration = Duration::from_mins(5);
 
-pub(crate) fn run(arguments: Args) {
-    let cli_args: Arc<Args> = match arguments.config {
+pub(crate) fn run(cli: Cli) {
+    let configuration: Arc<Configuration> = match cli.config {
         Some(file_path) => {
-            let content = std::fs::read_to_string(file_path).unwrap_or_default();
-            let toml_args: Args = toml::from_str(&content).unwrap_or_default();
-            Arc::new(toml_args)
+            let Ok(config) = Configuration::from_config_path(&file_path) else {
+                error!("Couldn't read config file!");
+                return;
+            };
+            Arc::new(config)
         }
-        None => Arc::new(arguments),
+        None => Arc::new(Configuration::from_cli(cli)),
     };
 
-    let organizer_args = Arc::clone(&cli_args);
-    let cleanup_args = Arc::clone(&cli_args);
+    let organizer_args = Arc::clone(&configuration);
+    let cleanup_args = Arc::clone(&configuration);
 
     let organizer = thread::spawn(move || {
-        if organizer_args.organizer {
-            run_organizer(&organizer_args);
+        if let Some(organizer) = &organizer_args.organizer {
+            run_organizer(organizer, organizer_args.daemon);
         }
     });
 
     let cleanup = thread::spawn(move || {
-        if cleanup_args.cleanup {
-            run_cleanup(&cleanup_args);
+        if let Some(cleanup) = &cleanup_args.cleanup {
+            run_cleanup(cleanup, cleanup_args.daemon);
         }
     });
 
@@ -43,9 +48,9 @@ pub(crate) fn run(arguments: Args) {
     cleanup.join().expect("cleanup crashed");
 }
 
-fn run_organizer(cli_args: &Args) {
+fn run_organizer(configuration: &Organizer, is_daemon: bool) {
     info!("Executing organizer!");
-    let inbox_path = if let Some(inbox) = cli_args.inbox.clone() {
+    let inbox_path = if let Some(inbox) = configuration.inbox.clone() {
         inbox
     } else if let Some(dir) = download_dir() {
         dir
@@ -59,11 +64,11 @@ fn run_organizer(cli_args: &Args) {
         return;
     }
 
-    let delay = Duration::new(cli_args.delay, 0);
+    let delay = Duration::new(configuration.delay, 0);
 
-    if cli_args.daemon {
+    if is_daemon {
         loop {
-            match saving_service(&inbox_path, &delay, cli_args.notify) {
+            match saving_service(&inbox_path, &delay, configuration.notify) {
                 Ok(report) => {
                     info!(
                         "Organized: {} saved, {} skipped, {} failed",
@@ -84,7 +89,7 @@ fn run_organizer(cli_args: &Args) {
             sleep(O_LOOP_INTERVAL);
         }
     }
-    match saving_service(&inbox_path, &delay, cli_args.notify) {
+    match saving_service(&inbox_path, &delay, configuration.notify) {
         Ok(report) => {
             info!(
                 "Organized: {} saved, {} skipped, {} failed",
@@ -97,9 +102,9 @@ fn run_organizer(cli_args: &Args) {
     }
 }
 
-fn run_cleanup(cli_args: &Args) {
+fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
     info!("Executing cleanup!");
-    let mut paths = cli_args.paths.clone();
+    let mut paths = configuration.paths.clone();
     if paths.is_empty() {
         if let Some(got) = document_dir() {
             paths.push(got);
@@ -119,16 +124,16 @@ fn run_cleanup(cli_args: &Args) {
         return;
     }
     let paths = paths.iter().map(PathBuf::as_path).collect();
-    let span = Duration::from_hours(24 * cli_args.span);
-    let grace = Duration::from_hours(24 * cli_args.grace);
-    if cli_args.daemon {
+    let span = Duration::from_hours(24 * configuration.span);
+    let grace = Duration::from_hours(24 * configuration.grace);
+    if is_daemon {
         loop {
             match cleanup_service(
                 &paths,
                 &span,
                 &grace,
-                cli_args.allow_deletion,
-                cli_args.notify,
+                configuration.allow_deletion,
+                configuration.notify,
             ) {
                 Ok(report) => {
                     info!(
@@ -155,8 +160,8 @@ fn run_cleanup(cli_args: &Args) {
         &paths,
         &span,
         &grace,
-        cli_args.allow_deletion,
-        cli_args.notify,
+        configuration.allow_deletion,
+        configuration.notify,
     ) {
         Ok(report) => {
             info!(
@@ -179,12 +184,13 @@ mod tests {
 
     use clap::Parser;
 
-    use super::{Args, C_LOOP_INTERVAL, O_LOOP_INTERVAL};
+    use super::{C_LOOP_INTERVAL, Cli, O_LOOP_INTERVAL};
+    use crate::config::Configuration;
 
-    fn parse(arguments: &[&str]) -> Result<Args, clap::Error> {
+    fn parse(arguments: &[&str]) -> Result<Cli, clap::Error> {
         let mut argv = vec!["floord"];
         argv.extend_from_slice(arguments);
-        Args::try_parse_from(argv)
+        Cli::try_parse_from(argv)
     }
 
     #[test]
@@ -343,36 +349,22 @@ mod tests {
     }
 
     #[test]
-    fn default_arguments_enable_both_services_and_notifications() {
-        let args = Args::default();
+    fn config_template_deserializes_into_configuration() {
+        let configuration: Configuration =
+            toml::from_str(include_str!("../config_template.toml")).unwrap();
 
-        assert!(args.organizer);
-        assert!(args.cleanup);
-        assert!(args.daemon);
-        assert!(args.notify);
-        assert!(!args.allow_deletion);
-        assert_eq!(args.delay, 300);
-        assert_eq!(args.span, 30);
-        assert_eq!(args.grace, 5);
-        assert!(args.inbox.is_none());
-        assert!(args.paths.is_empty());
-        assert!(args.config.is_none());
-    }
+        assert!(!configuration.daemon);
 
-    #[test]
-    fn config_template_deserializes_into_arguments() {
-        let args: Args = toml::from_str(include_str!("../config_template.toml")).unwrap();
+        let organizer = configuration.organizer.expect("organizer section missing");
+        assert!(organizer.inbox.is_none());
+        assert_eq!(organizer.delay, 300);
+        assert!(organizer.notify);
 
-        assert!(!args.daemon);
-        assert!(args.notify);
-        assert!(args.organizer);
-        assert!(args.cleanup);
-        assert!(!args.allow_deletion);
-        assert_eq!(args.delay, 300);
-        assert_eq!(args.span, 30);
-        assert_eq!(args.grace, 7);
-        assert!(args.inbox.is_none());
-        assert!(args.paths.is_empty());
-        assert!(args.config.is_none());
+        let cleanup = configuration.cleanup.expect("cleanup section missing");
+        assert!(cleanup.paths.is_empty());
+        assert_eq!(cleanup.span, 30);
+        assert_eq!(cleanup.grace, 7);
+        assert!(cleanup.notify);
+        assert!(!cleanup.allow_deletion);
     }
 }

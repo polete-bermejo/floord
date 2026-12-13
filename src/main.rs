@@ -1,8 +1,9 @@
 use clap::{CommandFactory, FromArgMatches, Parser};
-use log::{error, warn};
+use log::error;
 use serde::Deserialize;
 use std::path::PathBuf;
 mod app;
+mod config;
 
 #[derive(Parser, Deserialize)]
 #[command(version, about, long_about = None, group(
@@ -12,7 +13,7 @@ mod app;
             .multiple(true)
     ))]
 #[allow(clippy::struct_excessive_bools)]
-struct Args {
+struct Cli {
     /// Enables the inbox organizer function
     #[arg(long, help_heading = "Inbox organizer", default_value_t = false)]
     organizer: bool,
@@ -91,28 +92,9 @@ struct Args {
     config: Option<PathBuf>,
 }
 
-impl Default for Args {
-    fn default() -> Self {
-        warn!("Running default parameters");
-        Self {
-            organizer: true,
-            inbox: None,
-            delay: 300,
-            cleanup: true,
-            paths: vec![],
-            span: 30,
-            grace: 5,
-            allow_deletion: false,
-            daemon: true,
-            notify: true,
-            config: None,
-        }
-    }
-}
-
 fn main() {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-    let mut cmd = Args::command();
+    let mut cmd = Cli::command();
     if let Some(dir) = dirs::config_dir() {
         cmd = cmd.about(format!(
             "Floor daemon - File organizer and cleaner.\n\
@@ -120,7 +102,7 @@ fn main() {
             dir.join("floord/config.toml").display()
         ));
     }
-    let Ok(arguments) = Args::from_arg_matches(&cmd.get_matches()) else {
+    let Ok(arguments) = Cli::from_arg_matches(&cmd.get_matches()) else {
         error!("Couldn't get arguments");
         return;
     };

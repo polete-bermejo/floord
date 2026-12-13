@@ -40,21 +40,22 @@ daemon = true
 # ORGANIZER
 # ==========================================
 
-# Enable Inbox organizer service and its parameters
-organizer = true
-notify = true
+[organizer]
 
 # If not specified the program will try to find the default users downloads path
 # inbox = "/home/user/Downloads"
+
+# Amount of time in seconds that floord waits for a file to be moved (watches the modified value)
 delay = 300
 
+# Enable notifications
+notify = true
 
 # ==========================================
 # CLEANUP
 # ==========================================
 
-# Enable Cleanup service and its parameters
-cleanup = true
+[cleanup]
 
 # Directories to clean
 # If not specified the program will try to find the default users folders (Documents, Pictures, Videos and Music)
@@ -63,8 +64,11 @@ paths = []
 # Time in days before moving files to SoonDeleted
 span = 30
 
-# Additional days before permanent deletion
+# Additional days before permanent deletion (if allowed)
 grace = 7
+
+# Enable notifications
+notify = true
 
 # Allow permanent deletion
 allow_deletion = false

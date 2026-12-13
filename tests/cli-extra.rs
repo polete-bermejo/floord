@@ -261,22 +261,34 @@ struct Config {
 
 impl Config {
     fn render(&self) -> String {
-        let inbox = self
-            .inbox
-            .as_ref()
-            .map(|path| format!("inbox = \"{}\"\n", toml_string(path)))
-            .unwrap_or_default();
-        let paths = self
-            .paths
-            .iter()
-            .map(|path| format!("\"{}\"", toml_string(path)))
-            .collect::<Vec<_>>()
-            .join(", ");
+        let mut rendered = format!("daemon = {}\n", self.daemon);
 
-        format!(
-            "daemon = {}\nnotify = false\norganizer = {}\n{}delay = 0\ncleanup = {}\npaths = [{}]\nspan = {}\ngrace = {}\nallow_deletion = false\n",
-            self.daemon, self.organizer, inbox, self.cleanup, paths, self.span, self.grace
-        )
+        if self.organizer {
+            let inbox = self
+                .inbox
+                .as_ref()
+                .map(|path| format!("inbox = \"{}\"\n", toml_string(path)))
+                .unwrap_or_default();
+            rendered.push_str(&format!(
+                "\n[organizer]\n{}delay = 0\nnotify = false\n",
+                inbox
+            ));
+        }
+
+        if self.cleanup {
+            let paths = self
+                .paths
+                .iter()
+                .map(|path| format!("\"{}\"", toml_string(path)))
+                .collect::<Vec<_>>()
+                .join(", ");
+            rendered.push_str(&format!(
+                "\n[cleanup]\npaths = [{}]\nspan = {}\ngrace = {}\nnotify = false\nallow_deletion = false\n",
+                paths, self.span, self.grace
+            ));
+        }
+
+        rendered
     }
 }
 
