@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, RwLock},
     thread::{self, sleep},
     time::Duration,
 };
@@ -18,31 +18,51 @@ const O_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 const C_LOOP_INTERVAL: Duration = Duration::from_mins(5);
 
 pub(crate) fn run(cli: Cli) {
-    let configuration: Arc<Configuration> = match cli.config {
+    let config_path = cli.config.clone();
+    let configuration: Arc<RwLock<Configuration>> = match cli.config {
         Some(file_path) => {
             let Ok(config) = Configuration::from_config_path(&file_path) else {
                 error!("Couldn't read config file!");
                 return;
             };
-            Arc::new(config)
+            Arc::new(RwLock::new(config))
         }
-        None => Arc::new(Configuration::from_cli(cli)),
+        None => Arc::new(RwLock::new(Configuration::from_cli(cli))),
+    };
+    let is_daemon = configuration.read().unwrap().daemon;
+
+    let organizer = {
+        let organizer_args = Arc::clone(&configuration);
+
+        thread::spawn(move || {
+            let organizer = &organizer_args.read().unwrap().organizer;
+
+            if let Some(organizer) = organizer {
+                run_organizer(organizer, is_daemon);
+            }
+        })
     };
 
-    let organizer_args = Arc::clone(&configuration);
-    let cleanup_args = Arc::clone(&configuration);
+    let cleanup = {
+        let cleanup_args = Arc::clone(&configuration);
 
-    let organizer = thread::spawn(move || {
-        if let Some(organizer) = &organizer_args.organizer {
-            run_organizer(organizer, organizer_args.daemon);
-        }
-    });
+        thread::spawn(move || {
+            let cleanup = &cleanup_args.read().unwrap().cleanup;
 
-    let cleanup = thread::spawn(move || {
-        if let Some(cleanup) = &cleanup_args.cleanup {
-            run_cleanup(cleanup, cleanup_args.daemon);
-        }
-    });
+            if let Some(cleanup) = cleanup {
+                run_cleanup(cleanup, is_daemon);
+            }
+        })
+    };
+
+    if let Some(path) = config_path {
+        thread::spawn(move || {
+            loop {
+                *configuration.write().unwrap() = Configuration::from_config_path(&path).unwrap();
+                sleep(Duration::new(5, 0));
+            }
+        });
+    }
 
     organizer.join().expect("organized crashed");
     cleanup.join().expect("cleanup crashed");
