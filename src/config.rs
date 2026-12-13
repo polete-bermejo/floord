@@ -6,39 +6,39 @@ use std::{
 use anyhow::Ok;
 use serde::{Deserialize, Serialize};
 
-use crate::Args;
+use crate::Cli;
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct Configuration {
-    pub(crate) organizer: Option<Organizer>,
-    pub(crate) cleanup: Option<Cleanup>,
-    pub(crate) daemon: bool,
+pub struct Configuration {
+    pub organizer: Option<Organizer>,
+    pub cleanup: Option<Cleanup>,
+    pub daemon: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct Organizer {
-    pub(crate) inbox: Option<PathBuf>,
-    pub(crate) delay: u64,
-    pub(crate) notify: bool,
+pub struct Organizer {
+    pub inbox: Option<PathBuf>,
+    pub delay: u64,
+    pub notify: bool,
 }
 
 #[derive(Debug, Serialize, Deserialize)]
-pub(crate) struct Cleanup {
-    pub(crate) paths: Vec<PathBuf>,
-    pub(crate) span: u64,
-    pub(crate) grace: u64,
-    pub(crate) notify: bool,
-    pub(crate) allow_deletion: bool,
+pub struct Cleanup {
+    pub paths: Vec<PathBuf>,
+    pub span: u64,
+    pub grace: u64,
+    pub notify: bool,
+    pub allow_deletion: bool,
 }
 
 impl Configuration {
-    pub(crate) fn from_config_path(config_path: &Path) -> anyhow::Result<Self> {
+    pub fn from_config_path(config_path: &Path) -> anyhow::Result<Self> {
         let content = fs::read(config_path)?;
         let config: Configuration = toml::from_slice(&content)?;
         Ok(config)
     }
 
-    pub(crate) fn from_cli(cli: Args) -> Self {
+    pub fn from_cli(cli: Cli) -> Self {
         Configuration {
             organizer: if cli.organizer {
                 Some(Organizer {
