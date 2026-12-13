@@ -32,14 +32,10 @@ pub(crate) fn run(cli: Cli) {
     let is_daemon = configuration.read().unwrap().daemon;
 
     let organizer = {
-        let organizer_args = Arc::clone(&configuration);
+        let o_configuration = Arc::clone(&configuration);
 
         thread::spawn(move || {
-            let organizer = &organizer_args.read().unwrap().organizer;
-
-            if let Some(organizer) = organizer {
-                run_organizer(organizer, is_daemon);
-            }
+            run_organizer(&o_configuration);
         })
     };
 
@@ -47,7 +43,7 @@ pub(crate) fn run(cli: Cli) {
         let cleanup_args = Arc::clone(&configuration);
 
         thread::spawn(move || {
-            let cleanup = &cleanup_args.read().unwrap().cleanup;
+            let cleanup = &cleanup_args.read().unwrap().clone().cleanup;
 
             if let Some(cleanup) = cleanup {
                 run_cleanup(cleanup, is_daemon);
@@ -68,9 +64,28 @@ pub(crate) fn run(cli: Cli) {
     cleanup.join().expect("cleanup crashed");
 }
 
-fn run_organizer(configuration: &Organizer, is_daemon: bool) {
-    info!("Executing organizer!");
-    let inbox_path = if let Some(inbox) = configuration.inbox.clone() {
+fn run_organizer(configuration: &Arc<RwLock<Configuration>>) {
+    let config = configuration.read().unwrap().clone();
+
+    if !config.daemon {
+        if let Some(organizer) = config.organizer.as_ref() {
+            execute_organizer(organizer);
+        }
+        return;
+    }
+
+    loop {
+        let config = configuration.read().unwrap().clone();
+
+        if let Some(organizer) = config.organizer.as_ref() {
+            execute_organizer(organizer);
+        }
+        sleep(O_LOOP_INTERVAL);
+    }
+}
+
+fn execute_organizer(organizer: &Organizer) {
+    let inbox_path = if let Some(inbox) = organizer.inbox.clone() {
         inbox
     } else if let Some(dir) = download_dir() {
         dir
@@ -84,32 +99,9 @@ fn run_organizer(configuration: &Organizer, is_daemon: bool) {
         return;
     }
 
-    let delay = Duration::new(configuration.delay, 0);
+    let delay = Duration::new(organizer.delay, 0);
 
-    if is_daemon {
-        loop {
-            match saving_service(&inbox_path, &delay, configuration.notify) {
-                Ok(report) => {
-                    info!(
-                        "Organized: {} saved, {} skipped, {} failed",
-                        report.saved,
-                        report.skipped,
-                        report.failed.len()
-                    );
-                    for failure in &report.failed {
-                        error!(
-                            "failure in: {}, error: {}",
-                            failure.path.display(),
-                            failure.error
-                        );
-                    }
-                }
-                Err(e) => error!("organizer fatal error: {e}"),
-            }
-            sleep(O_LOOP_INTERVAL);
-        }
-    }
-    match saving_service(&inbox_path, &delay, configuration.notify) {
+    match saving_service(&inbox_path, &delay, organizer.notify) {
         Ok(report) => {
             info!(
                 "Organized: {} saved, {} skipped, {} failed",
@@ -117,8 +109,15 @@ fn run_organizer(configuration: &Organizer, is_daemon: bool) {
                 report.skipped,
                 report.failed.len()
             );
+            for failure in &report.failed {
+                error!(
+                    "failure in: {}, error: {}",
+                    failure.path.display(),
+                    failure.error
+                );
+            }
         }
-        Err(e) => error!("Organizer returned an error: {e}"),
+        Err(e) => error!("organizer fatal error: {e}"),
     }
 }
 

@@ -1,7 +1,7 @@
 # Floor Daemon configuration template
 
 # General settings
-daemon = false
+daemon = true
 
 # ==========================================
 # ORGANIZER
