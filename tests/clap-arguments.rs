@@ -226,7 +226,7 @@ fn cleanup_paths_error() {
     assert!(
         output
             .trim()
-            .contains("Cleanup returned an error: No such file or directory (os error 2)")
+            .contains("cleanup fatal error: No such file or directory (os error 2)")
     );
 }
 

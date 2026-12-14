@@ -1,3 +1,4 @@
+use anyhow::anyhow;
 use clap::{CommandFactory, FromArgMatches, Parser};
 use log::error;
 use serde::Deserialize;
@@ -92,7 +93,7 @@ struct Cli {
     config: Option<PathBuf>,
 }
 
-fn main() {
+fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let mut cmd = Cli::command();
     if let Some(dir) = dirs::config_dir() {
@@ -104,7 +105,8 @@ fn main() {
     }
     let Ok(arguments) = Cli::from_arg_matches(&cmd.get_matches()) else {
         error!("Couldn't get arguments");
-        return;
+        return Err(anyhow!("Couldn't get arguments"));
     };
-    app::run(arguments);
+    app::run(arguments)?;
+    Ok(())
 }

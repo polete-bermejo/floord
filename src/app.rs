@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::{Arc, RwLock},
+    sync::{Arc, PoisonError, RwLock},
     thread::{self, sleep},
     time::Duration,
 };
@@ -15,16 +15,16 @@ use crate::{
 };
 
 const O_LOOP_INTERVAL: Duration = Duration::from_secs(5);
-const C_LOOP_INTERVAL: Duration = Duration::from_secs(5);
+const C_LOOP_INTERVAL: Duration = Duration::from_mins(5);
+const CONFIG_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 
-pub(crate) fn run(cli: Cli) {
+pub(crate) fn run(cli: Cli) -> anyhow::Result<()> {
     let config_path = cli.config.clone();
+    let mut is_daemon = false;
     let configuration: Arc<RwLock<Configuration>> = match cli.config {
         Some(file_path) => {
-            let Ok(config) = Configuration::from_config_path(&file_path) else {
-                error!("Couldn't read config file!");
-                return;
-            };
+            let config = Configuration::from_config_path(&file_path)?;
+            is_daemon = config.daemon;
             Arc::new(RwLock::new(config))
         }
         None => Arc::new(RwLock::new(Configuration::from_cli(cli))),
@@ -42,21 +42,45 @@ pub(crate) fn run(cli: Cli) {
         thread::spawn(move || run_cleanup(&c_configuration))
     };
 
-    if let Some(path) = config_path {
-        thread::spawn(move || {
+    // Read config file
+    if let Some(path) = config_path
+        && is_daemon
+    {
+        thread::spawn(move || -> anyhow::Result<()> {
+            let mut last_modification = path.metadata()?.modified()?;
             loop {
-                *configuration.write().unwrap() = Configuration::from_config_path(&path).unwrap();
-                sleep(Duration::new(5, 0));
+                let new_modification = path.metadata()?.modified()?;
+                if last_modification != new_modification {
+                    last_modification = new_modification;
+                    match Configuration::from_config_path(&path) {
+                        Ok(config) => {
+                            *configuration
+                                .write()
+                                .unwrap_or_else(PoisonError::into_inner) = config;
+                            info!("Configuration applied");
+                        }
+                        Err(error) => {
+                            warn!(
+                                "Couldn't apply new configuration. Make sure it is well ritten: {error}"
+                            );
+                        }
+                    }
+                }
+                sleep(CONFIG_LOOP_INTERVAL);
             }
         });
     }
 
     organizer.join().expect("organized crashed");
     cleanup.join().expect("cleanup crashed");
+    Ok(())
 }
 
 fn run_organizer(configuration: &Arc<RwLock<Configuration>>) {
-    let config = configuration.read().unwrap().clone();
+    let config = configuration
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
 
     if !config.daemon {
         if let Some(organizer) = config.organizer.as_ref() {
@@ -66,7 +90,10 @@ fn run_organizer(configuration: &Arc<RwLock<Configuration>>) {
     }
 
     loop {
-        let config = configuration.read().unwrap().clone();
+        let config = configuration
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
 
         if let Some(organizer) = config.organizer.as_ref() {
             execute_organizer(organizer);
@@ -113,7 +140,10 @@ fn execute_organizer(organizer: &Organizer) {
 }
 
 fn run_cleanup(configuration: &Arc<RwLock<Configuration>>) {
-    let config = configuration.read().unwrap().clone();
+    let config = configuration
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
 
     if !config.daemon {
         if let Some(cleanup) = config.cleanup.as_ref() {
@@ -123,7 +153,10 @@ fn run_cleanup(configuration: &Arc<RwLock<Configuration>>) {
     }
 
     loop {
-        let config = configuration.read().unwrap().clone();
+        let config = configuration
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
 
         if let Some(cleanup) = config.cleanup.as_ref() {
             execute_cleanup(cleanup);
