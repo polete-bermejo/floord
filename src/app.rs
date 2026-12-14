@@ -15,7 +15,7 @@ use crate::{
 };
 
 const O_LOOP_INTERVAL: Duration = Duration::from_secs(5);
-const C_LOOP_INTERVAL: Duration = Duration::from_mins(5);
+const C_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 
 pub(crate) fn run(cli: Cli) {
     let config_path = cli.config.clone();
@@ -29,26 +29,17 @@ pub(crate) fn run(cli: Cli) {
         }
         None => Arc::new(RwLock::new(Configuration::from_cli(cli))),
     };
-    let is_daemon = configuration.read().unwrap().daemon;
 
     let organizer = {
         let o_configuration = Arc::clone(&configuration);
 
-        thread::spawn(move || {
-            run_organizer(&o_configuration);
-        })
+        thread::spawn(move || run_organizer(&o_configuration))
     };
 
     let cleanup = {
-        let cleanup_args = Arc::clone(&configuration);
+        let c_configuration = Arc::clone(&configuration);
 
-        thread::spawn(move || {
-            let cleanup = &cleanup_args.read().unwrap().clone().cleanup;
-
-            if let Some(cleanup) = cleanup {
-                run_cleanup(cleanup, is_daemon);
-            }
-        })
+        thread::spawn(move || run_cleanup(&c_configuration))
     };
 
     if let Some(path) = config_path {
@@ -121,9 +112,28 @@ fn execute_organizer(organizer: &Organizer) {
     }
 }
 
-fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
-    info!("Executing cleanup!");
-    let mut paths = configuration.paths.clone();
+fn run_cleanup(configuration: &Arc<RwLock<Configuration>>) {
+    let config = configuration.read().unwrap().clone();
+
+    if !config.daemon {
+        if let Some(cleanup) = config.cleanup.as_ref() {
+            execute_cleanup(cleanup);
+        }
+        return;
+    }
+
+    loop {
+        let config = configuration.read().unwrap().clone();
+
+        if let Some(cleanup) = config.cleanup.as_ref() {
+            execute_cleanup(cleanup);
+        }
+        sleep(C_LOOP_INTERVAL);
+    }
+}
+
+fn execute_cleanup(cleanup: &Cleanup) {
+    let mut paths = cleanup.paths.clone();
     if paths.is_empty() {
         if let Some(got) = document_dir() {
             paths.push(got);
@@ -143,44 +153,15 @@ fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
         return;
     }
     let paths = paths.iter().map(PathBuf::as_path).collect();
-    let span = Duration::from_hours(24 * configuration.span);
-    let grace = Duration::from_hours(24 * configuration.grace);
-    if is_daemon {
-        loop {
-            match cleanup_service(
-                &paths,
-                &span,
-                &grace,
-                configuration.allow_deletion,
-                configuration.notify,
-            ) {
-                Ok(report) => {
-                    info!(
-                        "Cleaned: {} cleaned, {} deleted, {} skipped, {} failed",
-                        report.cleaned,
-                        report.deleted,
-                        report.skipped,
-                        report.failed.len()
-                    );
-                    for failure in &report.failed {
-                        error!(
-                            "failure in: {}, error: {}",
-                            failure.path.display(),
-                            failure.error
-                        );
-                    }
-                }
-                Err(e) => error!("cleanup fatal error: {e}"),
-            }
-            sleep(C_LOOP_INTERVAL);
-        }
-    }
+    let span = Duration::from_hours(24 * cleanup.span);
+    let grace = Duration::from_hours(24 * cleanup.grace);
+
     match cleanup_service(
         &paths,
         &span,
         &grace,
-        configuration.allow_deletion,
-        configuration.notify,
+        cleanup.allow_deletion,
+        cleanup.notify,
     ) {
         Ok(report) => {
             info!(
@@ -190,10 +171,16 @@ fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
                 report.skipped,
                 report.failed.len()
             );
+            for failure in &report.failed {
+                error!(
+                    "failure in: {}, error: {}",
+                    failure.path.display(),
+                    failure.error
+                );
+            }
         }
-        Err(e) => error!("Cleanup returned an error: {e}"),
+        Err(e) => error!("cleanup fatal error: {e}"),
     }
-    info!("Cleanup done!");
 }
 
 #[cfg(test)]
