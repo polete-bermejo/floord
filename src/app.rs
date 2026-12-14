@@ -1,8 +1,8 @@
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, PoisonError, RwLock},
     thread::{self, sleep},
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 use dirs::{audio_dir, document_dir, download_dir, picture_dir, video_dir};
@@ -46,11 +46,12 @@ pub(crate) fn run(cli: Cli) -> anyhow::Result<()> {
     if let Some(path) = config_path
         && is_daemon
     {
-        thread::spawn(move || -> anyhow::Result<()> {
-            let mut last_modification = path.metadata()?.modified()?;
+        thread::spawn(move || {
+            let mut last_modification = modification_time(&path);
             loop {
-                let new_modification = path.metadata()?.modified()?;
-                if last_modification != new_modification {
+                let new_modification = modification_time(&path);
+
+                if new_modification.is_some() && last_modification != new_modification {
                     last_modification = new_modification;
                     match Configuration::from_config_path(&path) {
                         Ok(config) => {
@@ -61,7 +62,7 @@ pub(crate) fn run(cli: Cli) -> anyhow::Result<()> {
                         }
                         Err(error) => {
                             warn!(
-                                "Couldn't apply new configuration. Make sure it is well ritten: {error}"
+                                "Couldn't apply new configuration. Make sure it is well written: {error}"
                             );
                         }
                     }
@@ -74,6 +75,10 @@ pub(crate) fn run(cli: Cli) -> anyhow::Result<()> {
     organizer.join().expect("organized crashed");
     cleanup.join().expect("cleanup crashed");
     Ok(())
+}
+
+fn modification_time(path: &Path) -> Option<SystemTime> {
+    path.metadata().and_then(|m| m.modified()).ok()
 }
 
 fn run_organizer(configuration: &Arc<RwLock<Configuration>>) {
