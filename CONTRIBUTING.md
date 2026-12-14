@@ -25,8 +25,9 @@ Just a few things to keep in mind before submitting:
 You can check everything with:
 
 ```bash
-cargo fmt
-cargo test -- --include-ignored
+cargo fmt --all --check
+cargo test --all-features --locked -- --include-ignored
+cargo clippy --all-targets --all-features -- -D warnings
 cargo build
 ```
 
