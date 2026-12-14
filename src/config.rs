@@ -8,21 +8,21 @@ use serde::{Deserialize, Serialize};
 
 use crate::Cli;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Configuration {
     pub organizer: Option<Organizer>,
     pub cleanup: Option<Cleanup>,
     pub daemon: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Organizer {
     pub inbox: Option<PathBuf>,
     pub delay: u64,
     pub notify: bool,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Cleanup {
     pub paths: Vec<PathBuf>,
     pub span: u64,

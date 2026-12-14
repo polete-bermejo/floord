@@ -1,6 +1,6 @@
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{Arc, PoisonError, RwLock},
     thread::{self, sleep},
     time::Duration,
 };
@@ -16,41 +16,94 @@ use crate::{
 
 const O_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 const C_LOOP_INTERVAL: Duration = Duration::from_mins(5);
+const CONFIG_LOOP_INTERVAL: Duration = Duration::from_secs(5);
 
-pub(crate) fn run(cli: Cli) {
-    let configuration: Arc<Configuration> = match cli.config {
+pub(crate) fn run(cli: Cli) -> anyhow::Result<()> {
+    let config_path = cli.config.clone();
+    let mut is_daemon = false;
+    let configuration: Arc<RwLock<Configuration>> = match cli.config {
         Some(file_path) => {
-            let Ok(config) = Configuration::from_config_path(&file_path) else {
-                error!("Couldn't read config file!");
-                return;
-            };
-            Arc::new(config)
+            let config = Configuration::from_config_path(&file_path)?;
+            is_daemon = config.daemon;
+            Arc::new(RwLock::new(config))
         }
-        None => Arc::new(Configuration::from_cli(cli)),
+        None => Arc::new(RwLock::new(Configuration::from_cli(cli))),
     };
 
-    let organizer_args = Arc::clone(&configuration);
-    let cleanup_args = Arc::clone(&configuration);
+    let organizer = {
+        let o_configuration = Arc::clone(&configuration);
 
-    let organizer = thread::spawn(move || {
-        if let Some(organizer) = &organizer_args.organizer {
-            run_organizer(organizer, organizer_args.daemon);
-        }
-    });
+        thread::spawn(move || run_organizer(&o_configuration))
+    };
 
-    let cleanup = thread::spawn(move || {
-        if let Some(cleanup) = &cleanup_args.cleanup {
-            run_cleanup(cleanup, cleanup_args.daemon);
-        }
-    });
+    let cleanup = {
+        let c_configuration = Arc::clone(&configuration);
+
+        thread::spawn(move || run_cleanup(&c_configuration))
+    };
+
+    // Read config file
+    if let Some(path) = config_path
+        && is_daemon
+    {
+        thread::spawn(move || -> anyhow::Result<()> {
+            let mut last_modification = path.metadata()?.modified()?;
+            loop {
+                let new_modification = path.metadata()?.modified()?;
+                if last_modification != new_modification {
+                    last_modification = new_modification;
+                    match Configuration::from_config_path(&path) {
+                        Ok(config) => {
+                            *configuration
+                                .write()
+                                .unwrap_or_else(PoisonError::into_inner) = config;
+                            info!("Configuration applied");
+                        }
+                        Err(error) => {
+                            warn!(
+                                "Couldn't apply new configuration. Make sure it is well ritten: {error}"
+                            );
+                        }
+                    }
+                }
+                sleep(CONFIG_LOOP_INTERVAL);
+            }
+        });
+    }
 
     organizer.join().expect("organized crashed");
     cleanup.join().expect("cleanup crashed");
+    Ok(())
 }
 
-fn run_organizer(configuration: &Organizer, is_daemon: bool) {
-    info!("Executing organizer!");
-    let inbox_path = if let Some(inbox) = configuration.inbox.clone() {
+fn run_organizer(configuration: &Arc<RwLock<Configuration>>) {
+    let config = configuration
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+
+    if !config.daemon {
+        if let Some(organizer) = config.organizer.as_ref() {
+            execute_organizer(organizer);
+        }
+        return;
+    }
+
+    loop {
+        let config = configuration
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+
+        if let Some(organizer) = config.organizer.as_ref() {
+            execute_organizer(organizer);
+        }
+        sleep(O_LOOP_INTERVAL);
+    }
+}
+
+fn execute_organizer(organizer: &Organizer) {
+    let inbox_path = if let Some(inbox) = organizer.inbox.clone() {
         inbox
     } else if let Some(dir) = download_dir() {
         dir
@@ -64,32 +117,9 @@ fn run_organizer(configuration: &Organizer, is_daemon: bool) {
         return;
     }
 
-    let delay = Duration::new(configuration.delay, 0);
+    let delay = Duration::new(organizer.delay, 0);
 
-    if is_daemon {
-        loop {
-            match saving_service(&inbox_path, &delay, configuration.notify) {
-                Ok(report) => {
-                    info!(
-                        "Organized: {} saved, {} skipped, {} failed",
-                        report.saved,
-                        report.skipped,
-                        report.failed.len()
-                    );
-                    for failure in &report.failed {
-                        error!(
-                            "failure in: {}, error: {}",
-                            failure.path.display(),
-                            failure.error
-                        );
-                    }
-                }
-                Err(e) => error!("organizer fatal error: {e}"),
-            }
-            sleep(O_LOOP_INTERVAL);
-        }
-    }
-    match saving_service(&inbox_path, &delay, configuration.notify) {
+    match saving_service(&inbox_path, &delay, organizer.notify) {
         Ok(report) => {
             info!(
                 "Organized: {} saved, {} skipped, {} failed",
@@ -97,14 +127,46 @@ fn run_organizer(configuration: &Organizer, is_daemon: bool) {
                 report.skipped,
                 report.failed.len()
             );
+            for failure in &report.failed {
+                error!(
+                    "failure in: {}, error: {}",
+                    failure.path.display(),
+                    failure.error
+                );
+            }
         }
-        Err(e) => error!("Organizer returned an error: {e}"),
+        Err(e) => error!("organizer fatal error: {e}"),
     }
 }
 
-fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
-    info!("Executing cleanup!");
-    let mut paths = configuration.paths.clone();
+fn run_cleanup(configuration: &Arc<RwLock<Configuration>>) {
+    let config = configuration
+        .read()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
+
+    if !config.daemon {
+        if let Some(cleanup) = config.cleanup.as_ref() {
+            execute_cleanup(cleanup);
+        }
+        return;
+    }
+
+    loop {
+        let config = configuration
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+
+        if let Some(cleanup) = config.cleanup.as_ref() {
+            execute_cleanup(cleanup);
+        }
+        sleep(C_LOOP_INTERVAL);
+    }
+}
+
+fn execute_cleanup(cleanup: &Cleanup) {
+    let mut paths = cleanup.paths.clone();
     if paths.is_empty() {
         if let Some(got) = document_dir() {
             paths.push(got);
@@ -124,44 +186,15 @@ fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
         return;
     }
     let paths = paths.iter().map(PathBuf::as_path).collect();
-    let span = Duration::from_hours(24 * configuration.span);
-    let grace = Duration::from_hours(24 * configuration.grace);
-    if is_daemon {
-        loop {
-            match cleanup_service(
-                &paths,
-                &span,
-                &grace,
-                configuration.allow_deletion,
-                configuration.notify,
-            ) {
-                Ok(report) => {
-                    info!(
-                        "Cleaned: {} cleaned, {} deleted, {} skipped, {} failed",
-                        report.cleaned,
-                        report.deleted,
-                        report.skipped,
-                        report.failed.len()
-                    );
-                    for failure in &report.failed {
-                        error!(
-                            "failure in: {}, error: {}",
-                            failure.path.display(),
-                            failure.error
-                        );
-                    }
-                }
-                Err(e) => error!("cleanup fatal error: {e}"),
-            }
-            sleep(C_LOOP_INTERVAL);
-        }
-    }
+    let span = Duration::from_hours(24 * cleanup.span);
+    let grace = Duration::from_hours(24 * cleanup.grace);
+
     match cleanup_service(
         &paths,
         &span,
         &grace,
-        configuration.allow_deletion,
-        configuration.notify,
+        cleanup.allow_deletion,
+        cleanup.notify,
     ) {
         Ok(report) => {
             info!(
@@ -171,10 +204,16 @@ fn run_cleanup(configuration: &Cleanup, is_daemon: bool) {
                 report.skipped,
                 report.failed.len()
             );
+            for failure in &report.failed {
+                error!(
+                    "failure in: {}, error: {}",
+                    failure.path.display(),
+                    failure.error
+                );
+            }
         }
-        Err(e) => error!("Cleanup returned an error: {e}"),
+        Err(e) => error!("cleanup fatal error: {e}"),
     }
-    info!("Cleanup done!");
 }
 
 #[cfg(test)]
