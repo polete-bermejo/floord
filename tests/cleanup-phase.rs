@@ -28,7 +28,16 @@ fn shorts_directories_to_one() {
     let read_dir = read_dir(path).unwrap();
     let size = read_dir.count();
 
-    let report = cleanup_service(&vec![path], &span, &Duration::new(10, 0), false, false).unwrap();
+    let report = cleanup_service(
+        &vec![path],
+        &span,
+        &Duration::new(10, 0),
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     let read_dir = std::fs::read_dir(path).unwrap();
     let size2 = read_dir.count();
@@ -55,7 +64,16 @@ fn move_directory_to_soon_deleted() {
 
     let path = tmp.path();
     create_dir(path.join(TEST_FILE)).unwrap();
-    let report = cleanup_service(&vec![path], &span, &Duration::new(10, 0), false, false).unwrap();
+    let report = cleanup_service(
+        &vec![path],
+        &span,
+        &Duration::new(10, 0),
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
     assert!(path.join(SOON_DELETED).exists());
 
     let read_dir = read_dir(path.join(SOON_DELETED)).unwrap();
@@ -83,7 +101,16 @@ fn dont_move_directory_to_soon_deleted() {
 
     let path = tmp.path();
     create_dir(path.join(TEST_FILE)).unwrap();
-    let report = cleanup_service(&vec![path], &span, &Duration::new(10, 0), false, false).unwrap();
+    let report = cleanup_service(
+        &vec![path],
+        &span,
+        &Duration::new(10, 0),
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
     assert!(!path.join(SOON_DELETED).exists()); // Shouldn't exist
     assert!(!path.join(SOON_DELETED).join(TEST_FILE).exists());
 
@@ -114,13 +141,40 @@ fn correct_renaming_cleanup() {
 
     let duration = Duration::ZERO;
 
-    cleanup_service(&vec![path], &duration, &duration, false, false).unwrap(); // File 0
+    cleanup_service(
+        &vec![path],
+        &duration,
+        &duration,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap(); // File 0
 
     create_dir_all(path.join(TEST_FILE)).unwrap();
-    cleanup_service(&vec![path], &duration, &duration, false, false).unwrap(); // File 1
+    cleanup_service(
+        &vec![path],
+        &duration,
+        &duration,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap(); // File 1
 
     create_dir_all(path.join(TEST_FILE)).unwrap();
-    cleanup_service(&vec![path], &duration, &duration, false, false).unwrap(); // File 2
+    cleanup_service(
+        &vec![path],
+        &duration,
+        &duration,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap(); // File 2
 
     assert!(soon_deleted.join(TEST_FILE).exists());
     let second_file = TEST_FILE.to_owned() + "(1)";

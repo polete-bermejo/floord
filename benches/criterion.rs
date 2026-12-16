@@ -67,7 +67,16 @@ fn cleanup_empty_dir(c: &mut Criterion) {
     let duration = Duration::ZERO;
     c.bench_function("cleanup empty dir", |b| {
         b.iter(|| {
-            cleanup_service(&vec![path], &duration, &duration, false, false).unwrap();
+            cleanup_service(
+                &vec![path],
+                &duration,
+                &duration,
+                false,
+                false,
+                &None,
+                &None,
+            )
+            .unwrap();
         })
     });
 }
@@ -81,8 +90,18 @@ fn cleanup_10k_dir_not_moving(c: &mut Criterion) {
     }
 
     let paths = vec![path];
-    let cleanup =
-        || cleanup_service(&paths, &Duration::MAX, &Duration::ZERO, false, false).unwrap();
+    let cleanup = || {
+        cleanup_service(
+            &paths,
+            &Duration::MAX,
+            &Duration::ZERO,
+            false,
+            false,
+            &None,
+            &None,
+        )
+        .unwrap()
+    };
     for _ in 0..2 {
         let report = cleanup();
         assert_eq!(report.cleaned, 0);

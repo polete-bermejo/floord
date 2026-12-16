@@ -55,7 +55,12 @@ pub fn cleanup_service(
     duration_grace: &Duration,
     allow_deletion: bool,
     notify: bool,
+    ignore_extension: &Option<Vec<String>>,
+    ignore_directories: &Option<bool>,
 ) -> Result<Report> {
+    let ignore_extension = ignore_extension.clone().unwrap_or_default();
+    let ignore_directories = ignore_directories.unwrap_or_else(|| false);
+
     let mut report = Report::default();
     cleanup_service::service(
         folder_paths,
@@ -64,6 +69,8 @@ pub fn cleanup_service(
         allow_deletion,
         notify,
         &mut report,
+        ignore_directories,
+        ignore_extension,
     )?;
     Ok(report)
 }

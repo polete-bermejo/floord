@@ -1,10 +1,13 @@
 use crate::services::cleanups::{cleanup_phase, deletion_phase, remove_empty_soon_deleted};
 use crate::services::reports::Report;
 use anyhow::Result;
+use std::ffi::OsString;
 use std::ops::Add;
 use std::path::Path;
+use std::str::FromStr;
 use std::time::Duration;
 
+#[allow(clippy::too_many_arguments)]
 pub fn service(
     paths: &Vec<&Path>,
     duration_old: &Duration,
@@ -12,11 +15,25 @@ pub fn service(
     allow_deletion: bool,
     notify: bool,
     report: &mut Report,
+    ignore_directories: bool,
+    ignore_extension: Vec<String>,
 ) -> Result<()> {
     let limit = duration_old.add(*duration_grace);
 
+    let ignore_extension: Vec<OsString> = ignore_extension
+        .iter()
+        .flat_map(|i| OsString::from_str(&i.to_lowercase()))
+        .collect();
+
     for folder in paths {
-        cleanup_phase(folder, duration_old, notify, report)?;
+        cleanup_phase(
+            folder,
+            duration_old,
+            notify,
+            report,
+            ignore_directories,
+            &ignore_extension,
+        )?;
 
         if allow_deletion {
             deletion_phase(folder, &limit, report)?;
@@ -50,6 +67,8 @@ mod tests {
             true,
             false,
             &mut report,
+            false,
+            vec![],
         )
         .unwrap();
 
@@ -74,6 +93,8 @@ mod tests {
             false,
             false,
             &mut report,
+            false,
+            vec![],
         )
         .unwrap();
 
@@ -95,6 +116,8 @@ mod tests {
             false,
             false,
             &mut report,
+            false,
+            vec![],
         );
 
         assert!(result.is_err());
@@ -116,6 +139,8 @@ mod tests {
             false,
             false,
             &mut report,
+            false,
+            vec![],
         )
         .unwrap();
 
@@ -140,6 +165,8 @@ mod tests {
             true,
             false,
             &mut report,
+            false,
+            vec![],
         )
         .unwrap();
 

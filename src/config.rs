@@ -20,6 +20,13 @@ pub struct Organizer {
     pub inbox: Option<PathBuf>,
     pub delay: u64,
     pub notify: bool,
+    pub ignore: Option<Ignore>,
+}
+
+#[derive(Debug, Serialize, Deserialize, Clone)]
+pub struct Ignore {
+    pub extension: Option<Vec<String>>,
+    pub directories: Option<bool>,
 }
 
 #[derive(Debug, Serialize, Deserialize, Clone)]
@@ -29,6 +36,7 @@ pub struct Cleanup {
     pub grace: u64,
     pub notify: bool,
     pub allow_deletion: bool,
+    pub ignore: Option<Ignore>,
 }
 
 impl Configuration {
@@ -45,6 +53,7 @@ impl Configuration {
                     inbox: cli.inbox,
                     delay: cli.delay,
                     notify: cli.notify,
+                    ignore: None,
                 })
             } else {
                 None
@@ -56,6 +65,7 @@ impl Configuration {
                     grace: cli.grace,
                     notify: cli.notify,
                     allow_deletion: cli.allow_deletion,
+                    ignore: None,
                 })
             } else {
                 None

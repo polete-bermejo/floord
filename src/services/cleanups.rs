@@ -3,6 +3,7 @@ use crate::services::service_utils::Action;
 use crate::services::service_utils::{rename_and_notify, rename_destination};
 use crate::{SECURE, SOON_DELETED};
 use anyhow::{Result, anyhow};
+use std::ffi::OsString;
 use std::fs::{DirEntry, create_dir_all, remove_dir, remove_dir_all, remove_file};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -12,6 +13,8 @@ pub fn cleanup_phase(
     duration_old: &Duration,
     notify: bool,
     report: &mut Report,
+    ignore_directories: bool,
+    ignore_extension: &[OsString],
 ) -> Result<()> {
     for entry in folder_path.read_dir()? {
         let Ok(entry) = entry else {
@@ -19,6 +22,19 @@ pub fn cleanup_phase(
             continue;
         };
         let path = entry.path();
+
+        if path.is_dir() && ignore_directories {
+            report.record(Outcome::Skipped);
+            continue;
+        }
+
+        if let Some(extension) = path.extension()
+            && ignore_extension.contains(&extension.to_ascii_lowercase())
+        {
+            report.record(Outcome::Skipped);
+            continue;
+        }
+
         match is_non_cleanup_folders(&path) {
             Ok(is) => {
                 if is {
@@ -389,7 +405,7 @@ mod tests {
         File::create(root.join("old.txt")).unwrap();
         let mut report = Report::default();
 
-        cleanup_phase(root, &Duration::ZERO, false, &mut report).unwrap();
+        cleanup_phase(root, &Duration::ZERO, false, &mut report, false, &vec![]).unwrap();
 
         assert_eq!(report.cleaned, 1);
         assert_eq!(report.skipped, 1);

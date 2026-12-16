@@ -194,12 +194,22 @@ fn execute_cleanup(cleanup: &Cleanup) {
     let span = Duration::from_hours(24 * cleanup.span);
     let grace = Duration::from_hours(24 * cleanup.grace);
 
+    let mut ignore_extension: Option<Vec<String>> = None;
+    let mut ignore_directories: Option<bool> = None;
+
+    if let Some(ignore) = &cleanup.ignore {
+        ignore_directories = ignore.directories;
+        ignore_extension = ignore.extension.clone();
+    }
+
     match cleanup_service(
         &paths,
         &span,
         &grace,
         cleanup.allow_deletion,
         cleanup.notify,
+        &ignore_extension,
+        &ignore_directories,
     ) {
         Ok(report) => {
             info!(
