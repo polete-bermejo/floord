@@ -1,5 +1,6 @@
 use anyhow::anyhow;
 use clap::{CommandFactory, FromArgMatches, Parser};
+use floord::AUMID;
 use log::error;
 use serde::Deserialize;
 use std::path::PathBuf;
@@ -92,6 +93,18 @@ struct Cli {
     ]))]
     config: Option<PathBuf>,
 }
+#[cfg(target_os = "windows")]
+fn register_app_windows(aumid: &str, app_name: &str) -> anyhow::Result<()> {
+    use uuid::Uuid;
+
+    let clsid = Uuid::new_v5(&Uuid::NAMESPACE_OID, aumid.as_bytes()).to_string();
+
+    if let Err(e) = register_app_for_toast::register(aumid, &clsid, Some(app_name)) {
+        eprintln!("Error in Floord register: {e}");
+    }
+    
+    Ok(())
+}
 
 fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -108,5 +121,9 @@ fn main() -> anyhow::Result<()> {
         return Err(anyhow!("Couldn't get arguments"));
     };
     app::run(arguments)?;
+
+    #[cfg(target_os = "windows")]
+    register_app_windows(AUMID, env!("CARGO_CRATE_NAME"))?;
+    
     Ok(())
 }

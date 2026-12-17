@@ -161,6 +161,21 @@ Register-ScheduledTask `
     -Force | Out-Null
 
 # ==========================================
+# REGISTER APP ID (AUMID)
+# ==========================================
+
+Write-Host "Registering Floord..." -ForegroundColor Cyan
+
+$Aumid = "Floord.App"
+$RegPath = "HKCU:\Software\Classes\AppUserModelId\$Aumid"
+
+if (-not (Test-Path $RegPath)) {
+    New-Item -Path $RegPath -Force | Out-Null
+}
+
+Set-ItemProperty -Path $RegPath -Name "DisplayName" -Value "Floord"
+
+# ==========================================
 # INITIALIZE FLOORD
 # ==========================================
 
