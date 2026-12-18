@@ -45,7 +45,7 @@ pub fn service(
 
 #[cfg(test)]
 mod tests {
-    use std::fs::{create_dir_all, write};
+    use std::fs::{File, create_dir_all, write};
     use std::time::Duration;
 
     use super::service;
@@ -173,5 +173,89 @@ mod tests {
         assert_eq!(report.skipped, 1);
         assert_eq!(report.deleted, 1);
         assert!(!soon_deleted.exists());
+    }
+
+    #[test]
+    fn correct_ignore_extensions() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        File::create(root.join("output.ext")).unwrap();
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+            false,
+            vec![String::from("ext")],
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.cleaned, 0);
+        assert_eq!(report.deleted, 0);
+
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+            false,
+            vec![],
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 0, "Report: {report:?}");
+        assert_eq!(report.cleaned, 1, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
+    }
+
+    #[test]
+    fn correct_ignore_directories() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        create_dir_all(root.join("directory")).unwrap();
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+            true,
+            vec![],
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 1, "Report: {report:?}");
+        assert_eq!(report.cleaned, 0, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
+
+        let mut report = Report::default();
+
+        service(
+            &vec![root],
+            &Duration::ZERO,
+            &Duration::ZERO,
+            false,
+            false,
+            &mut report,
+            false,
+            vec![],
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 0, "Report: {report:?}");
+        assert_eq!(report.cleaned, 1, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
     }
 }

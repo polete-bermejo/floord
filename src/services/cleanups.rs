@@ -405,7 +405,7 @@ mod tests {
         File::create(root.join("old.txt")).unwrap();
         let mut report = Report::default();
 
-        cleanup_phase(root, &Duration::ZERO, false, &mut report, false, &vec![]).unwrap();
+        cleanup_phase(root, &Duration::ZERO, false, &mut report, false, &[]).unwrap();
 
         assert_eq!(report.cleaned, 1);
         assert_eq!(report.skipped, 1);
