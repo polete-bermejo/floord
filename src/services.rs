@@ -24,9 +24,24 @@ mod service_utils;
 /// # Errors
 ///
 /// Returns an error if the given directory cannot be read.
-pub fn saving_service(folder_path: &Path, duration: &Duration, notify: bool) -> Result<Report> {
+pub fn saving_service(
+    folder_path: &Path,
+    duration: &Duration,
+    notify: bool,
+    ignore_extension: &Option<Vec<String>>,
+    ignore_directories: &Option<bool>,
+) -> Result<Report> {
     let mut report = Report::default();
-    saving_service::service(folder_path, duration, notify, &mut report)?;
+    let ignore_extension = ignore_extension.clone().unwrap_or_default();
+    let ignore_directories = ignore_directories.unwrap_or_else(|| false);
+    saving_service::service(
+        folder_path,
+        duration,
+        notify,
+        &mut report,
+        ignore_directories,
+        ignore_extension,
+    )?;
     Ok(report)
 }
 

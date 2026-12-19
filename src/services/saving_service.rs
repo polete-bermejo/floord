@@ -2,8 +2,10 @@ use crate::UNKNOWN;
 use crate::services::reports::{Outcome, Report};
 use crate::services::savings::save;
 use anyhow::Result;
+use std::ffi::OsString;
 use std::fs::{DirEntry, remove_dir};
 use std::path::Path;
+use std::str::FromStr;
 use std::time::{Duration, SystemTime};
 
 /// Initialize the service
@@ -12,11 +14,30 @@ pub fn service(
     seconds: &Duration,
     notify: bool,
     report: &mut Report,
+    ignore_directories: bool,
+    ignore_extension: Vec<String>,
 ) -> Result<()> {
     let read_dir = inbox_dir.read_dir()?;
 
+    let ignore_extension: Vec<OsString> = ignore_extension
+        .iter()
+        .flat_map(|i| OsString::from_str(&i.to_lowercase()))
+        .collect();
+
     for entry in read_dir {
         let Ok(dir_entry) = entry else { continue };
+        if dir_entry.path().is_dir() && ignore_directories {
+            report.record(Outcome::Skipped);
+            continue;
+        }
+        if dir_entry
+            .path()
+            .extension()
+            .is_some_and(|i| ignore_extension.contains(&i.to_ascii_lowercase()))
+        {
+            report.record(Outcome::Skipped);
+            continue;
+        }
         match manage_entry(&dir_entry, inbox_dir, seconds, notify) {
             Ok(a) => report.record(a),
             Err(e) => report.fail(dir_entry.path(), e),
@@ -66,12 +87,8 @@ fn manage_entry(
 #[cfg(test)]
 mod tests {
     use std::fs::{File, create_dir_all, read_dir, remove_file};
-    use std::path::Path;
-    use std::time::Duration;
 
-    use super::{manage_entry, remove_empty_unknown};
-    use crate::UNKNOWN;
-    use crate::services::reports::Outcome;
+    use super::*;
     use tempfile::tempdir;
 
     fn single_entry(directory: &Path) -> std::fs::DirEntry {
@@ -150,5 +167,57 @@ mod tests {
         remove_file(&file).unwrap();
 
         assert!(manage_entry(&entry, dir.path(), &Duration::ZERO, false).is_err());
+    }
+
+    #[test]
+    fn correct_ignore_extensions() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        File::create(root.join("output.ext")).unwrap();
+        let mut report = Report::default();
+
+        service(
+            root,
+            &Duration::ZERO,
+            false,
+            &mut report,
+            false,
+            vec![String::from("ext")],
+        )
+        .unwrap();
+
+        assert_eq!(report.skipped, 1);
+        assert_eq!(report.saved, 0);
+        assert_eq!(report.deleted, 0);
+
+        let mut report = Report::default();
+
+        service(root, &Duration::ZERO, false, &mut report, false, vec![]).unwrap();
+
+        assert_eq!(report.skipped, 0, "Report: {report:?}");
+        assert_eq!(report.saved, 1, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
+    }
+
+    #[test]
+    fn correct_ignore_directories() {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        create_dir_all(root.join("directory")).unwrap();
+        let mut report = Report::default();
+
+        service(root, &Duration::ZERO, false, &mut report, true, vec![]).unwrap();
+
+        assert_eq!(report.skipped, 1, "Report: {report:?}");
+        assert_eq!(report.saved, 0, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
+
+        let mut report = Report::default();
+
+        service(root, &Duration::ZERO, false, &mut report, false, vec![]).unwrap();
+
+        assert_eq!(report.skipped, 0, "Report: {report:?}");
+        assert_eq!(report.saved, 1, "Report: {report:?}");
+        assert_eq!(report.deleted, 0, "Report: {report:?}");
     }
 }
