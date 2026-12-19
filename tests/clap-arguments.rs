@@ -22,6 +22,12 @@ const NOTIFY: &str = "--notify";
 
 const CONFIG: &str = "--config";
 
+fn floord() -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_floord"));
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    command
+}
+
 // ==============================================
 //      General
 // ==============================================
@@ -29,27 +35,21 @@ const CONFIG: &str = "--config";
 #[test]
 #[ignore = "CI does not have any default folders so this would fail"]
 fn organizer_solo() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable).arg(ORGANIZER).status().unwrap();
+    let status = floord().arg(ORGANIZER).status().unwrap();
     assert!(ExitStatus::success(&status));
 }
 
 #[test]
 #[ignore = "CI does not have any default folders so this would fail"]
 fn cleanup_solo() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable).arg(CLEANUP).status().unwrap();
+    let status = floord().arg(CLEANUP).status().unwrap();
     assert!(ExitStatus::success(&status));
 }
 
 #[test]
 #[ignore = "CI does not have any default folders so this would fail"]
 fn config_solo() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
+    let status = floord()
         .arg(CONFIG)
         .arg("config_template.toml")
         .status()
@@ -63,10 +63,9 @@ fn config_solo() {
 
 #[test]
 fn organizer_inbox() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(ORGANIZER)
         .arg(INBOX)
         .arg(tmp.path())
@@ -77,10 +76,9 @@ fn organizer_inbox() {
 
 #[test]
 fn organizer_delay() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(ORGANIZER)
         .arg(INBOX)
         .arg(tmp.path())
@@ -94,11 +92,10 @@ fn organizer_delay() {
 #[test]
 #[ignore = "CI does not have any default folders so this would fail"]
 fn organizer_inbox_error() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
     let wrong_path = tmp.path().to_path_buf().join("something");
 
-    let output = Command::new(executable)
+    let output = Command::new(env!("CARGO_BIN_EXE_floord"))
         .arg(ORGANIZER)
         .arg(INBOX)
         .arg(wrong_path)
@@ -114,37 +111,19 @@ fn organizer_inbox_error() {
 
 #[test]
 fn organizer_incompatible_flag() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
-        .arg(ORGANIZER)
-        .arg(PATHS)
-        .status()
-        .unwrap();
+    let status = floord().arg(ORGANIZER).arg(PATHS).status().unwrap();
     assert!(!ExitStatus::success(&status));
 }
 
 #[test]
 fn organizer_incompatible_config_flag() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
-        .arg(ORGANIZER)
-        .arg(CONFIG)
-        .status()
-        .unwrap();
+    let status = floord().arg(ORGANIZER).arg(CONFIG).status().unwrap();
     assert!(!ExitStatus::success(&status));
 }
 
 #[test]
 fn organizer_incompatible_paths_flag() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
-        .arg(ORGANIZER)
-        .arg(PATHS)
-        .status()
-        .unwrap();
+    let status = floord().arg(ORGANIZER).arg(PATHS).status().unwrap();
     assert!(!ExitStatus::success(&status));
 }
 
@@ -154,10 +133,9 @@ fn organizer_incompatible_paths_flag() {
 
 #[test]
 fn cleanup_paths() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(CLEANUP)
         .arg(PATHS)
         .arg(tmp.path())
@@ -168,10 +146,9 @@ fn cleanup_paths() {
 
 #[test]
 fn cleanup_span() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(CLEANUP)
         .arg(PATHS)
         .arg(tmp.path())
@@ -184,10 +161,9 @@ fn cleanup_span() {
 
 #[test]
 fn cleanup_grace() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(CLEANUP)
         .arg(PATHS)
         .arg(tmp.path())
@@ -200,10 +176,9 @@ fn cleanup_grace() {
 
 #[test]
 fn cleanup_span_grace() {
-    let executable = env!("CARGO_BIN_EXE_floord");
     let tmp = tempdir_in(".").unwrap();
 
-    let status = Command::new(executable)
+    let status = floord()
         .arg(CLEANUP)
         .arg(PATHS)
         .arg(tmp.path())
@@ -219,9 +194,7 @@ fn cleanup_span_grace() {
 #[test]
 #[cfg(unix)]
 fn cleanup_paths_error() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let output = Command::new(executable)
+    let output = Command::new(env!("CARGO_BIN_EXE_floord"))
         .arg(CLEANUP)
         .arg(PATHS)
         .arg("tmp")
@@ -237,25 +210,13 @@ fn cleanup_paths_error() {
 
 #[test]
 fn cleanup_config_error() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
-        .arg(CLEANUP)
-        .arg(CONFIG)
-        .status()
-        .unwrap();
+    let status = floord().arg(CLEANUP).arg(CONFIG).status().unwrap();
     assert!(!ExitStatus::success(&status));
 }
 
 #[test]
 fn cleanup_incompatible_flag() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
-    let status = Command::new(executable)
-        .arg(CLEANUP)
-        .arg(DELAY)
-        .status()
-        .unwrap();
+    let status = floord().arg(CLEANUP).arg(DELAY).status().unwrap();
     assert!(!ExitStatus::success(&status));
 }
 
@@ -265,10 +226,8 @@ fn cleanup_incompatible_flag() {
 
 #[test]
 fn config_flags_error() {
-    let executable = env!("CARGO_BIN_EXE_floord");
-
     let get_status = |arg: &str| {
-        Command::new(executable)
+        floord()
             .arg(CONFIG)
             .arg("config_template.toml")
             .arg(arg)

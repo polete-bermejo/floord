@@ -1,6 +1,6 @@
 use std::fs::{create_dir_all, read_to_string, write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus};
+use std::process::{Command, ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 
 use floord::{SOON_DELETED, UNKNOWN};
@@ -9,7 +9,9 @@ use tempfile::tempdir_in;
 const FILE: &str = "FILE";
 
 fn floord() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_floord"))
+    let mut command = Command::new(env!("CARGO_BIN_EXE_floord"));
+    command.stdout(Stdio::null()).stderr(Stdio::null());
+    command
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -18,17 +20,31 @@ fn floord() -> Command {
 
 #[test]
 fn no_arguments_fails() {
-    assert!(!floord().status().unwrap().success());
+    assert!(!floord().stdout(Stdio::null()).status().unwrap().success());
 }
 
 #[test]
 fn help_succeeds() {
-    assert!(floord().arg("--help").status().unwrap().success());
+    assert!(
+        floord()
+            .arg("--help")
+            .stdout(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 #[test]
 fn version_succeeds() {
-    assert!(floord().arg("--version").status().unwrap().success());
+    assert!(
+        floord()
+            .arg("--version")
+            .stdout(Stdio::null())
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 #[test]
@@ -36,6 +52,7 @@ fn unknown_flag_fails() {
     assert!(
         !floord()
             .arg("--definitely-not-a-flag")
+            .stdout(Stdio::null())
             .status()
             .unwrap()
             .success()
@@ -58,7 +75,12 @@ fn service_specific_flags_require_their_service() {
 
     for args in invalid {
         assert!(
-            !floord().args(args).status().unwrap().success(),
+            !floord()
+                .args(args)
+                .stdout(Stdio::null())
+                .status()
+                .unwrap()
+                .success(),
             "expected failure for arguments: {args:?}"
         );
     }
@@ -75,7 +97,12 @@ fn invalid_numeric_values_fail() {
 
     for args in invalid {
         assert!(
-            !floord().args(args).status().unwrap().success(),
+            !floord()
+                .args(args)
+                .stdout(Stdio::null())
+                .status()
+                .unwrap()
+                .success(),
             "expected failure for arguments: {args:?}"
         );
     }
@@ -102,6 +129,7 @@ fn organizer_and_cleanup_run_together() {
         .arg("0")
         .arg("--grace")
         .arg("0")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -120,6 +148,7 @@ fn organizer_moves_unknown_file() {
         .arg(tmp.path())
         .arg("--delay")
         .arg("0")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -141,6 +170,7 @@ fn organizer_respects_delay() {
         .arg(tmp.path())
         .arg("--delay")
         .arg("999999")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -163,6 +193,7 @@ fn cleanup_moves_file_and_preserves_contents() {
         .arg("0")
         .arg("--grace")
         .arg("0")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -187,6 +218,7 @@ fn cleanup_without_allow_deletion_keeps_soon_deleted() {
         .arg("0")
         .arg("--grace")
         .arg("0")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -210,6 +242,7 @@ fn cleanup_with_allow_deletion_removes_soon_deleted() {
         .arg("--grace")
         .arg("0")
         .arg("--allow-deletion")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -236,6 +269,7 @@ fn cleanup_accepts_multiple_paths() {
         .arg("0")
         .arg("--grace")
         .arg("0")
+        .stdout(Stdio::null())
         .status()
         .unwrap();
 
@@ -317,7 +351,7 @@ fn run_with_timeout(mut command: Command, timeout: Duration) -> ExitStatus {
 
 fn run_config(config: &Path) -> ExitStatus {
     let mut command = floord();
-    command.arg("--config").arg(config);
+    command.arg("--config").arg(config).stdout(Stdio::null());
     run_with_timeout(command, Duration::from_secs(30))
 }
 
