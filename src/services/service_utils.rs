@@ -6,6 +6,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
+use crate::AUMID;
+
 pub enum Action {
     Save,
     Cleanup,
@@ -72,14 +74,15 @@ pub fn rename_and_notify(
         };
 
         let _ = Notification::new()
-            .summary("Floord")
             .appname("Floord")
+            .subtitle("Floord")
             .body(&format!(
-                "{} {} -> {}",
+                "{} {}, now in: {}",
                 action,
                 file_name.to_string_lossy(),
                 pretty_path.to_string_lossy()
             ))
+            .app_id(AUMID)
             .show();
     }
     Ok(())
