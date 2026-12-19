@@ -12,7 +12,7 @@ fn floord_empty_benchmark(c: &mut Criterion) {
     let secs = Duration::new(0, 0);
 
     c.bench_function("empty folder", |b| {
-        b.iter(|| saving_service(tmp, &secs, false))
+        b.iter(|| saving_service(tmp, &secs, false, &None, &None))
     });
 
     remove_dir_all(tmp).unwrap()
@@ -29,7 +29,7 @@ fn floord_10k_benchmark(c: &mut Criterion) {
     }
 
     c.bench_function("10k not moving", |b| {
-        b.iter(|| saving_service(tmp, &secs, false))
+        b.iter(|| saving_service(tmp, &secs, false, &None, &None))
     });
 
     remove_dir_all(tmp).unwrap()
@@ -44,7 +44,9 @@ fn floord_500_move_dirs_benchmark(c: &mut Criterion) {
         }
         tmp
     };
-    let move_dirs = |tmp: &mut TempDir| saving_service(tmp.path(), &Duration::ZERO, false).unwrap();
+    let move_dirs = |tmp: &mut TempDir| {
+        saving_service(tmp.path(), &Duration::ZERO, false, &None, &None).unwrap()
+    };
 
     // Check consecutive runs outside the timing loop.
     for _ in 0..2 {
@@ -67,7 +69,16 @@ fn cleanup_empty_dir(c: &mut Criterion) {
     let duration = Duration::ZERO;
     c.bench_function("cleanup empty dir", |b| {
         b.iter(|| {
-            cleanup_service(&vec![path], &duration, &duration, false, false).unwrap();
+            cleanup_service(
+                &vec![path],
+                &duration,
+                &duration,
+                false,
+                false,
+                &None,
+                &None,
+            )
+            .unwrap();
         })
     });
 }
@@ -81,8 +92,18 @@ fn cleanup_10k_dir_not_moving(c: &mut Criterion) {
     }
 
     let paths = vec![path];
-    let cleanup =
-        || cleanup_service(&paths, &Duration::MAX, &Duration::ZERO, false, false).unwrap();
+    let cleanup = || {
+        cleanup_service(
+            &paths,
+            &Duration::MAX,
+            &Duration::ZERO,
+            false,
+            false,
+            &None,
+            &None,
+        )
+        .unwrap()
+    };
     for _ in 0..2 {
         let report = cleanup();
         assert_eq!(report.cleaned, 0);

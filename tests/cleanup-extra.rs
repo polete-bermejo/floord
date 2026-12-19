@@ -16,7 +16,16 @@ const DIR: &str = "DIR";
 
 #[test]
 fn empty_path_list_returns_empty_report() {
-    let report = cleanup_service(&vec![], &Duration::ZERO, &Duration::ZERO, true, false).unwrap();
+    let report = cleanup_service(
+        &vec![],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        true,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report, Report::default());
 }
@@ -32,6 +41,8 @@ fn nonexistent_path_returns_error() {
         &Duration::ZERO,
         false,
         false,
+        &None,
+        &None,
     );
 
     assert!(result.is_err());
@@ -49,6 +60,8 @@ fn file_path_returns_error() {
         &Duration::ZERO,
         false,
         false,
+        &None,
+        &None,
     );
 
     assert!(result.is_err());
@@ -68,6 +81,8 @@ fn cleans_multiple_paths_in_a_single_run() {
         &Duration::ZERO,
         false,
         false,
+        &None,
+        &None,
     )
     .unwrap();
 
@@ -90,8 +105,16 @@ fn secure_folder_and_its_contents_are_ignored() {
     create_dir_all(secure.join(DIR)).unwrap();
     create_dir(root.join(DIR)).unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.cleaned, 1);
     assert_eq!(report.skipped, 1);
@@ -106,8 +129,16 @@ fn soon_deleted_folder_is_skipped_without_deletion() {
     let nested = root.join(SOON_DELETED).join(DIR);
     create_dir_all(&nested).unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.skipped, 1);
     assert!(nested.exists());
@@ -121,8 +152,16 @@ fn cleans_every_entry_in_the_folder() {
         create_dir(root.join(name)).unwrap();
     }
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(
         report,
@@ -144,8 +183,16 @@ fn moves_nested_directory_tree_into_soon_deleted() {
     create_dir_all(&inner).unwrap();
     write(inner.join(FILE), "content").unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.cleaned, 1);
     let moved = root
@@ -163,7 +210,16 @@ fn cleanup_preserves_file_contents() {
     let root = tmp.path();
     write(root.join(FILE), "hello").unwrap();
 
-    cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     let moved = root.join(SOON_DELETED).join(FILE);
     assert_eq!(read_to_string(moved).unwrap(), "hello");
@@ -180,10 +236,28 @@ fn file_name_collisions_get_numbered_with_extension() {
     let source = root.join("report.txt");
 
     write(&source, "one").unwrap();
-    cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     write(&source, "two").unwrap();
-    cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     let soon_deleted = root.join(SOON_DELETED);
     assert_eq!(
@@ -203,10 +277,28 @@ fn collisions_with_numbered_file_names_continue_the_sequence() {
     let source = root.join("report(2).txt");
 
     write(&source, "one").unwrap();
-    cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     write(&source, "two").unwrap();
-    cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     let soon_deleted = root.join(SOON_DELETED);
     assert!(soon_deleted.join("report(2).txt").exists());
@@ -225,8 +317,16 @@ fn deletion_disabled_keeps_soon_deleted_files() {
     let probe = root.join(SOON_DELETED).join(FILE);
     write(&probe, "data").unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, false, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        false,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.skipped, 1);
     assert_eq!(report.deleted, 0);
@@ -241,8 +341,16 @@ fn deletion_enabled_removes_soon_deleted_files() {
     let probe = root.join(SOON_DELETED).join(FILE);
     write(&probe, "data").unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, true, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        true,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.skipped, 1);
     assert_eq!(report.deleted, 1);
@@ -258,8 +366,16 @@ fn deletion_removes_directory_trees() {
     create_dir_all(nested.join("inner")).unwrap();
     write(nested.join("inner").join(FILE), "data").unwrap();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, true, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        true,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.skipped, 1);
     assert_eq!(report.deleted, 1);
@@ -285,6 +401,8 @@ fn deletion_works_across_multiple_paths() {
         &Duration::ZERO,
         true,
         false,
+        &None,
+        &None,
     )
     .unwrap();
 
@@ -299,8 +417,16 @@ fn deletion_is_skipped_when_soon_deleted_is_absent() {
     let tmp = tempdir_in(".").unwrap();
     let root = tmp.path();
 
-    let report =
-        cleanup_service(&vec![root], &Duration::ZERO, &Duration::ZERO, true, false).unwrap();
+    let report = cleanup_service(
+        &vec![root],
+        &Duration::ZERO,
+        &Duration::ZERO,
+        true,
+        false,
+        &None,
+        &None,
+    )
+    .unwrap();
 
     assert_eq!(report.skipped, 1);
     assert_eq!(report.deleted, 0);

@@ -17,7 +17,7 @@ fn nonexistent_inbox_returns_error() {
     let tmp = tempdir_in(".").unwrap();
     let missing = tmp.path().join("missing");
 
-    let result = saving_service(&missing, &Duration::ZERO, false);
+    let result = saving_service(&missing, &Duration::ZERO, false, &None, &None);
 
     assert!(result.is_err());
 }
@@ -28,7 +28,7 @@ fn file_as_inbox_returns_error() {
     let file = tmp.path().join(FILE);
     File::create(&file).unwrap();
 
-    let result = saving_service(&file, &Duration::ZERO, false);
+    let result = saving_service(&file, &Duration::ZERO, false, &None, &None);
 
     assert!(result.is_err());
 }
@@ -37,7 +37,7 @@ fn file_as_inbox_returns_error() {
 fn empty_inbox_returns_empty_report() {
     let tmp = tempdir_in(".").unwrap();
 
-    let report = saving_service(tmp.path(), &Duration::ZERO, false).unwrap();
+    let report = saving_service(tmp.path(), &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(report, Report::default());
 }
@@ -52,7 +52,7 @@ fn extensionless_file_goes_to_unknown() {
     let root = tmp.path();
     write(root.join(FILE), "data").unwrap();
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(report.saved, 1);
     assert!(!root.join(FILE).exists());
@@ -66,7 +66,7 @@ fn hidden_file_goes_to_unknown() {
     let root = tmp.path();
     write(root.join(".hidden"), "data").unwrap();
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(report.saved, 1);
     assert!(!root.join(".hidden").exists());
@@ -79,7 +79,7 @@ fn unknown_extension_goes_to_unknown() {
     let root = tmp.path();
     write(root.join("sample.unknownext"), "data").unwrap();
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(report.saved, 1);
     assert!(root.join(UNKNOWN).join("sample.unknownext").exists());
@@ -91,7 +91,7 @@ fn uppercase_unknown_extension_goes_to_unknown() {
     let root = tmp.path();
     write(root.join("sample.UNKNOWNEXT"), "data").unwrap();
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(report.saved, 1);
     assert!(root.join(UNKNOWN).join("sample.UNKNOWNEXT").exists());
@@ -103,7 +103,7 @@ fn recent_unknown_file_is_skipped() {
     let root = tmp.path();
     write(root.join("sample.unknownext"), "data").unwrap();
 
-    let report = saving_service(root, &Duration::from_secs(3600), false).unwrap();
+    let report = saving_service(root, &Duration::from_secs(3600), false, &None, &None).unwrap();
 
     assert_eq!(
         report,
@@ -127,10 +127,10 @@ fn unknown_extension_collisions_get_numbered_with_extension() {
     let source = root.join("note.unknownext");
 
     write(&source, "one").unwrap();
-    saving_service(root, &Duration::ZERO, false).unwrap();
+    saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     write(&source, "two").unwrap();
-    saving_service(root, &Duration::ZERO, false).unwrap();
+    saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     let unknown = root.join(UNKNOWN);
     assert_eq!(
@@ -149,10 +149,10 @@ fn extensionless_collisions_get_numbered_without_extension() {
     let root = tmp.path();
 
     create_dir(root.join("collide")).unwrap();
-    saving_service(root, &Duration::ZERO, false).unwrap();
+    saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     create_dir(root.join("collide")).unwrap();
-    saving_service(root, &Duration::ZERO, false).unwrap();
+    saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     let unknown = root.join(UNKNOWN);
     assert!(unknown.join("collide").exists());
@@ -171,7 +171,7 @@ fn unknown_folder_contents_are_not_processed() {
     create_dir_all(&nested).unwrap();
     write(nested.join(FILE), "data").unwrap();
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(
         report,
@@ -191,7 +191,7 @@ fn processes_every_file_in_the_inbox() {
         write(root.join(name), name).unwrap();
     }
 
-    let report = saving_service(root, &Duration::ZERO, false).unwrap();
+    let report = saving_service(root, &Duration::ZERO, false, &None, &None).unwrap();
 
     assert_eq!(
         report,
