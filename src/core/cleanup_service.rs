@@ -1,5 +1,5 @@
-use crate::services::cleanups::{cleanup_phase, deletion_phase, remove_empty_soon_deleted};
-use crate::services::reports::Report;
+use crate::core::cleanups::{cleanup_phase, deletion_phase, remove_empty_soon_deleted};
+use crate::core::reports::Report;
 use anyhow::Result;
 use std::ffi::OsString;
 use std::ops::Add;
@@ -50,7 +50,7 @@ mod tests {
 
     use super::service;
     use crate::SOON_DELETED;
-    use crate::services::reports::Report;
+    use crate::core::reports::Report;
     use tempfile::tempdir;
 
     #[test]

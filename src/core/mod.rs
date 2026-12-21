@@ -1,6 +1,6 @@
 use std::{path::Path, time::Duration};
 
-use crate::services::reports::Report;
+use crate::core::reports::Report;
 use anyhow::Result;
 
 mod cleanup_service;

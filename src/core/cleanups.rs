@@ -1,6 +1,6 @@
-use crate::services::reports::{FloordError, Outcome, Report};
-use crate::services::service_utils::Action;
-use crate::services::service_utils::{rename_and_notify, rename_destination};
+use crate::core::reports::{FloordError, Outcome, Report};
+use crate::core::service_utils::Action;
+use crate::core::service_utils::{rename_and_notify, rename_destination};
 use crate::{SECURE, SOON_DELETED};
 use anyhow::{Result, anyhow};
 use std::ffi::OsString;
@@ -210,7 +210,7 @@ mod tests {
         deletion_entry, is_non_cleanup_folders, must_skip_by_time, remove_empty_soon_deleted,
         soon_delete_not_exists,
     };
-    use crate::services::reports::{Outcome, Report};
+    use crate::core::reports::{Outcome, Report};
     use crate::{SECURE, SOON_DELETED};
     use tempfile::tempdir;
 
