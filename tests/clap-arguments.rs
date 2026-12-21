@@ -269,7 +269,7 @@ daemon = true
 
 [organizer]
 delay = 300
-inbox = \"{}\"
+inbox = '{}'
 # Enable notifications
 notify = true",
         path.to_str().unwrap()
@@ -293,7 +293,7 @@ daemon = true
 
 #[organizer]
 delay = 300
-inbox = \"{}\"
+inbox = '{}'
 # Enable notifications
 notify = true",
         path.to_str().unwrap()
