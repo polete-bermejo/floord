@@ -2,7 +2,7 @@
 
 use std::fs::{create_dir_all, read_to_string, write};
 use std::path::PathBuf;
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use floord::{SOON_DELETED, UNKNOWN};
 use tempfile::TempDir;
@@ -53,7 +53,9 @@ impl Sandbox {
         let mut command = Command::new(env!("CARGO_BIN_EXE_floord"));
         command
             .env("HOME", &self.home)
-            .env("XDG_CONFIG_HOME", &self.config);
+            .env("XDG_CONFIG_HOME", &self.config)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
         command
     }
 
