@@ -333,7 +333,7 @@ daemon = true
 [cleanup]
 span = 99999999
 grace = 99999999
-paths = [\"{}\"]
+paths = ['{}']
 allow_deletion = false
 # Enable notifications
 notify = true
@@ -358,7 +358,7 @@ notify = true
 daemon = true
 
 #[cleanup]
-paths = [\"{}\"]
+paths = ['{}']
 # Enable notifications
 notify = true",
         path.to_str().unwrap()
