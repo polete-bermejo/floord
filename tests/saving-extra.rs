@@ -2,8 +2,8 @@ use std::fs::{File, create_dir, create_dir_all, read_to_string, write};
 use std::time::Duration;
 
 use floord::UNKNOWN;
-use floord::services::reports::Report;
-use floord::services::saving_service;
+use floord::core::reports::Report;
+use floord::core::saving_service;
 use tempfile::tempdir_in;
 
 const FILE: &str = "FILE";

@@ -2,7 +2,7 @@ use std::{fs::create_dir_all, thread::sleep, time::Duration};
 
 use floord::{
     SECURE, SOON_DELETED,
-    services::{cleanup_service, reports::Report},
+    core::{cleanup_service, reports::Report},
 };
 use tempfile::tempdir_in;
 

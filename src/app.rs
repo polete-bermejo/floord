@@ -6,7 +6,7 @@ use std::{
 };
 
 use dirs::{audio_dir, document_dir, download_dir, picture_dir, video_dir};
-use floord::services::{cleanup_service, saving_service};
+use floord::core::{cleanup_service, saving_service};
 use log::{error, info, warn};
 
 use crate::{

@@ -1,6 +1,6 @@
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use floord::UNKNOWN;
-use floord::services::{cleanup_service, saving_service};
+use floord::core::{cleanup_service, saving_service};
 use std::fs::{create_dir, create_dir_all, remove_dir_all};
 use std::time::Duration;
 use tempfile::{TempDir, tempdir_in};

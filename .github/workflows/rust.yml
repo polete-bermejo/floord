@@ -1,4 +1,3 @@
-
 name: Rust
 
 on:
@@ -14,27 +13,44 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-
-  test-code:
-    name: Testing and Code Health
+  test-code-linux:
+    name: Testing and Code Health (Linux)
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-            components: rustfmt, clippy  
-    
+          components: rustfmt, clippy
+
       - name: Check formatting
         run: cargo fmt --all -- --check
-        
+
       - name: Run Clippy
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: Run tests
         run: cargo test --all-features --locked
-        
-  
+
+  test-code-windows:
+    name: Testing and Code Health (Windows)
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: Run tests
+        run: cargo test --all-features --locked
+
   build-linux:
     name: Build Linux
     runs-on: ubuntu-latest

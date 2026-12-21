@@ -1,7 +1,7 @@
 use dirs::{audio_dir, document_dir, picture_dir, video_dir};
 use floord::UNKNOWN;
-use floord::services::reports::Report;
-use floord::services::saving_service;
+use floord::core::reports::Report;
+use floord::core::saving_service;
 use std::fs::{File, create_dir, create_dir_all, remove_dir, remove_file};
 use std::thread::sleep;
 use std::time::Duration;
