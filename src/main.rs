@@ -1,9 +1,12 @@
 use anyhow::anyhow;
 use clap::{CommandFactory, FromArgMatches, Parser};
-use floord::AUMID;
 use log::error;
 use serde::Deserialize;
 use std::path::PathBuf;
+
+#[cfg(target_os = "windows")]
+use floord::AUMID;
+
 mod app;
 mod config;
 
@@ -102,7 +105,7 @@ fn register_app_windows(aumid: &str, app_name: &str) -> anyhow::Result<()> {
     if let Err(e) = register_app_for_toast::register(aumid, &clsid, Some(app_name)) {
         eprintln!("Error in Floord register: {e}");
     }
-    
+
     Ok(())
 }
 
@@ -120,11 +123,12 @@ fn main() -> anyhow::Result<()> {
         error!("Couldn't get arguments");
         return Err(anyhow!("Couldn't get arguments"));
     };
-    app::run(arguments)?;
 
     #[cfg(target_os = "windows")]
     register_app_windows(AUMID, env!("CARGO_CRATE_NAME"))?;
-    
+
+    app::run(arguments)?;
+
     Ok(())
 }
 

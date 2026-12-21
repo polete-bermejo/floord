@@ -6,6 +6,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
+#[cfg(target_os = "windows")]
 use crate::AUMID;
 
 pub enum Action {
@@ -73,19 +74,38 @@ pub fn rename_and_notify(
             Action::Cleanup => "Cleaned",
         };
 
-        let _ = Notification::new()
-            .appname("Floord")
-            .subtitle("Floord")
-            .body(&format!(
-                "{} {}, now in: {}",
-                action,
-                file_name.to_string_lossy(),
-                pretty_path.to_string_lossy()
-            ))
-            .app_id(AUMID)
-            .show();
+        notificate(
+            action,
+            &file_name.to_string_lossy(),
+            &pretty_path.to_string_lossy(),
+        );
     }
     Ok(())
+}
+
+#[cfg(target_os = "windows")]
+fn notificate(action: &str, file_name: &str, pretty_path: &str) {
+    let _ = Notification::new()
+        .appname("Floord")
+        .subtitle("Floord")
+        .body(&format!(
+            "{} {}, now in: {}",
+            action, file_name, pretty_path
+        ))
+        .app_id(AUMID)
+        .show();
+}
+
+#[cfg(not(target_os = "windows"))]
+fn notificate(action: &str, file_name: &str, pretty_path: &str) {
+    let _ = Notification::new()
+        .appname("Floord")
+        .subtitle("Floord")
+        .body(&format!(
+            "{} {}, now in: {}",
+            action, file_name, pretty_path
+        ))
+        .show();
 }
 
 #[cfg(test)]
