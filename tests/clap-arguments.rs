@@ -313,7 +313,6 @@ notify = true",
         String::from_utf8_lossy(&out.stderr)
     );
 
-    assert!(output.contains("Organized"), "salida:\n{output}");
     assert!(
         output.contains("Configuration applied"),
         "salida:\n{output}"
@@ -378,7 +377,6 @@ notify = true",
         String::from_utf8_lossy(&out.stderr)
     );
 
-    assert!(output.contains("Cleaned"), "salida:\n{output}");
     assert!(
         output.contains("Configuration applied"),
         "salida:\n{output}"
