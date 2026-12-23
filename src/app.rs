@@ -1,6 +1,7 @@
 use std::{
+    ops::Deref,
     path::{Path, PathBuf},
-    sync::{Arc, PoisonError, RwLock},
+    sync::{Arc, Mutex, PoisonError, RwLock},
     thread::{self, sleep},
     time::{Duration, SystemTime},
 };
@@ -140,12 +141,12 @@ fn execute_organizer(organizer: &Organizer) {
         &ignore_directories,
     ) {
         Ok(report) => {
-            info!(
+            log_info(format!(
                 "Organized: {} saved, {} skipped, {} failed",
                 report.saved,
                 report.skipped,
                 report.failed.len()
-            );
+            ));
             for failure in &report.failed {
                 error!(
                     "failure in: {}, error: {}",
@@ -226,13 +227,13 @@ fn execute_cleanup(cleanup: &Cleanup) {
         &ignore_directories,
     ) {
         Ok(report) => {
-            info!(
+            log_info(format!(
                 "Cleaned: {} cleaned, {} deleted, {} skipped, {} failed",
                 report.cleaned,
                 report.deleted,
                 report.skipped,
                 report.failed.len()
-            );
+            ));
             for failure in &report.failed {
                 error!(
                     "failure in: {}, error: {}",
@@ -243,4 +244,18 @@ fn execute_cleanup(cleanup: &Cleanup) {
         }
         Err(e) => error!("cleanup fatal error: {e}"),
     }
+}
+
+static LAST_LOG: Mutex<Option<String>> = Mutex::new(None);
+
+fn log_info(content: String) {
+    if let Ok(mut last) = LAST_LOG.lock() {
+        if let Some(last_content) = last.deref()
+            && content != *last_content
+        {
+            info!("{}", content);
+        };
+
+        *last = Some(content.to_string())
+    };
 }
