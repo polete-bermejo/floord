@@ -39,6 +39,21 @@ cargo install --git https://github.com/polete-bermejo/floord.git
 You can also fetch a config file in *TOML* format using the parameters specified in the help output.  
 Use the [config template](config_template.toml) as reference.
 
+### Ignoring organizer entries
+
+To leave entries in the organizer's inbox, add an ignore table to your TOML config after the `[organizer]` settings:
+
+```toml
+[organizer.ignore]
+extension = ["tmp", "part"]
+directories = true
+```
+
+`extension` lists final extensions without a leading dot; ASCII letter case is ignored. The example skips entries ending in `.tmp` or `.part`. `directories = true` skips directories directly in the inbox. Both options are optional: by default no extensions are ignored and directories are not skipped.
+
+These settings apply to the organizer, not the cleanup service.
+
+
 # Installation
 
 > [!WARNING]
